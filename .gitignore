@@ -29,3 +29,6 @@ yarn-error.log*
 
 # Lint / debug
 lint.txt
+
+# Rapport PFA (local uniquement, non publié sur GitHub)
+rapport-pfa/
