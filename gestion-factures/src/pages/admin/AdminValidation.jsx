@@ -29,7 +29,9 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import { useInvoices } from '../../hooks/useInvoices';
 import { useClients } from '../../hooks/useClients';
 import { useAuth } from '../../contexts/AuthContext';
-import * as firebaseService from '../../services/firebaseService';
+import { useUI } from '../../contexts/UIContext';
+import * as factureService from '../../services/factureService';
+import * as adminService from '../../services/adminService';
 import { formatCurrency } from '../../utils/calculations';
 
 const STATUT_CONFIG = {
@@ -46,9 +48,10 @@ const FILTER_OPTIONS = [
 ];
 
 function AdminValidation() {
-  const { factures, loading: loadingFactures, refreshFactures } = useInvoices(null);
+  const { factures, loading: loadingFactures, refreshFactures } = useInvoices();
   const { clients, loading: loadingClients } = useClients();
   const { currentUser } = useAuth();
+  const { notify } = useUI();
   const [filter, setFilter] = useState('all');
   const [users, setUsers] = useState([]);
   const [dialogOpen, setDialogOpen] = useState(null);
@@ -71,7 +74,7 @@ function AdminValidation() {
   useEffect(() => {
     async function loadUsers() {
       try {
-        const data = await firebaseService.getUsers();
+        const data = await adminService.getUsers();
         setUsers(data);
       } catch {
         setUsers([]);
@@ -105,7 +108,7 @@ function AdminValidation() {
     if (!selectedFacture || !currentUser?.uid) return;
     setActionLoading(true);
     try {
-      await firebaseService.validateFacture(selectedFacture.id, currentUser.uid);
+      await factureService.validateFacture(selectedFacture.id);
       await refreshFactures();
       setSnackbar({ open: true, message: 'Facture validée avec succès', severity: 'success' });
       handleCloseDialog();
@@ -120,9 +123,10 @@ function AdminValidation() {
     if (!selectedFacture) return;
     setActionLoading(true);
     try {
-      await firebaseService.rejectFacture(selectedFacture.id, motifRejet.trim() || undefined);
+      await factureService.rejectFacture(selectedFacture.id, motifRejet.trim() || undefined);
       await refreshFactures();
       setSnackbar({ open: true, message: 'Facture rejetée', severity: 'success' });
+      notify({ message: 'Facture rejetée', severity: 'warning' });
       handleCloseDialog();
     } catch (err) {
       setSnackbar({ open: true, message: err?.message || 'Erreur lors du rejet', severity: 'error' });
@@ -228,7 +232,7 @@ function AdminValidation() {
                       <TableCell sx={{ fontWeight: 500 }}>{f.numero ?? '—'}</TableCell>
                       <TableCell>{getClientName(f.client_id)}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 600 }}>
-                        {formatCurrency(f.total_ttc)}
+                        {formatCurrency(f.total_ttc, f.devise)}
                       </TableCell>
                       <TableCell>
                         <Chip

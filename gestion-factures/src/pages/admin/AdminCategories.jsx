@@ -21,22 +21,48 @@ import {
   Skeleton,
   Chip,
   TextField,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  FormHelperText,
+  Snackbar,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import CategoryIcon from '@mui/icons-material/Category';
 import BlockIcon from '@mui/icons-material/Block';
+import BusinessIcon from '@mui/icons-material/Business';
 import { useArticles } from '../../hooks/useArticles';
+import { useCompany } from '../../contexts/CompanyContext';
 
 const NAVY = '#0A0F2C';
 const GOLD = '#F0B429';
 const TEXT_DARK = '#1A1F36';
 
-const TVA_BY_CATEGORY = {
-  Informatique: { label: '20%', color: '#2b6cb0', bg: 'rgba(43,108,176,0.1)' },
-  Services:     { label: '10%', color: '#276749', bg: 'rgba(39,103,73,0.1)'  },
-  Formation:    { label: '0%',  color: '#744210', bg: 'rgba(116,66,16,0.1)'  },
+const TVA_OPTIONS = [
+  { value: 0.2, label: '20 %' },
+  { value: 0.1, label: '10 %' },
+  { value: 0, label: '0 %' },
+];
+
+function tvaChipStyle(taux) {
+  const pct = Math.round((taux ?? 0) * 100);
+  if (pct === 20) return { label: '20 %', color: '#2b6cb0', bg: 'rgba(43,108,176,0.1)' };
+  if (pct === 10) return { label: '10 %', color: '#276749', bg: 'rgba(39,103,73,0.1)' };
+  if (pct === 0) return { label: '0 %', color: '#744210', bg: 'rgba(116,66,16,0.1)' };
+  return { label: `${pct} %`, color: '#4A5568', bg: 'rgba(74,85,104,0.1)' };
+}
+
+const selectSx = {
+  borderRadius: '10px',
+  fontSize: '0.9rem',
+  backgroundColor: 'rgba(255,255,255,0.7)',
+  color: TEXT_DARK,
+  '& fieldset': { borderColor: '#E2E5EF' },
+  '&:hover fieldset': { borderColor: GOLD },
+  '&.Mui-focused fieldset': { borderColor: GOLD, borderWidth: '2px' },
 };
 
 const fieldSx = {
@@ -66,13 +92,20 @@ const categorySchema = (categories, editingId) =>
         const others = categories.filter((c) => c.id !== editingId);
         return !others.some((c) => c.nom?.toLowerCase() === val?.toLowerCase());
       }),
+    tauxTva: Yup.number()
+      .required('Le taux de TVA est requis')
+      .min(0, 'Taux invalide')
+      .max(1, 'Taux invalide'),
   });
 
 function CategoryForm({ open, onClose, category, categories, onSubmit }) {
   const isEdit = Boolean(category);
 
   const formik = useFormik({
-    initialValues: { nom: category?.nom ?? '' },
+    initialValues: {
+      nom: category?.nom ?? '',
+      tauxTva: category?.tauxTva ?? category?.taux_tva ?? 0.2,
+    },
     validationSchema: categorySchema(categories, category?.id),
     enableReinitialize: true,
     onSubmit: async (values, { setSubmitting }) => {
@@ -130,7 +163,7 @@ function CategoryForm({ open, onClose, category, categories, onSubmit }) {
               {isEdit ? 'Modifier la catégorie' : 'Nouvelle catégorie'}
             </Typography>
             <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.78rem', mt: 0.2 }}>
-              {isEdit ? 'Modifiez le nom de la catégorie' : 'Saisissez le nom de la catégorie'}
+              {isEdit ? 'Modifiez le nom et le taux de TVA' : 'Saisissez le nom et le taux de TVA'}
             </Typography>
           </Box>
         </Box>
@@ -148,6 +181,33 @@ function CategoryForm({ open, onClose, category, categories, onSubmit }) {
             autoFocus
             sx={fieldSx}
           />
+
+          <FormControl
+            fullWidth
+            error={formik.touched.tauxTva && Boolean(formik.errors.tauxTva)}
+            sx={{ mt: 2 }}
+          >
+            <InputLabel sx={{ color: '#8A94A6', fontSize: '0.9rem', '&.Mui-focused': { color: GOLD } }}>
+              Taux de TVA *
+            </InputLabel>
+            <Select
+              name="tauxTva"
+              value={formik.values.tauxTva}
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              label="Taux de TVA *"
+              sx={selectSx}
+            >
+              {TVA_OPTIONS.map((opt) => (
+                <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>
+              ))}
+            </Select>
+            {formik.touched.tauxTva && formik.errors.tauxTva && (
+              <FormHelperText sx={{ color: '#e53e3e', fontSize: '0.78rem' }}>
+                {formik.errors.tauxTva}
+              </FormHelperText>
+            )}
+          </FormControl>
         </DialogContent>
 
         <DialogActions sx={{ px: 3, py: 2.5, backgroundColor: '#F8F9FC', borderTop: '1px solid rgba(10,15,44,0.07)', gap: 1 }}>
@@ -196,25 +256,34 @@ function CategoryForm({ open, onClose, category, categories, onSubmit }) {
 
 function AdminCategories() {
   const { articles, categories, loading, error, addCategory, updateCategory, deleteCategory } = useArticles();
+  const { activeCompany } = useCompany();
   const [formOpen, setFormOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState(null);
   const [blockedDialogOpen, setBlockedDialogOpen] = useState(false);
   const [blockedCategory, setBlockedCategory] = useState(null);
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
 
   const getArticleCount = (categoryId) =>
-    articles.filter((a) => a.categorie_id === categoryId).length;
+    articles.filter((a) => String(a.categorie_id) === String(categoryId)).length;
 
   const handleOpenAdd = () => { setEditingCategory(null); setFormOpen(true); };
   const handleOpenEdit = (cat) => { setEditingCategory(cat); setFormOpen(true); };
   const handleCloseForm = () => { setFormOpen(false); setEditingCategory(null); };
 
   const handleFormSubmit = async (values) => {
-    if (editingCategory) {
-      await updateCategory(editingCategory.id, values);
-    } else {
-      await addCategory(values);
+    try {
+      if (editingCategory) {
+        await updateCategory(editingCategory.id, values);
+        setSnackbar({ open: true, message: 'Catégorie modifiée avec succès', severity: 'success' });
+      } else {
+        await addCategory(values);
+        setSnackbar({ open: true, message: 'Catégorie créée avec succès', severity: 'success' });
+      }
+    } catch (err) {
+      setSnackbar({ open: true, message: err?.message || 'Erreur lors de l\'enregistrement', severity: 'error' });
+      throw err;
     }
   };
 
@@ -234,8 +303,13 @@ function AdminCategories() {
 
   const handleConfirmDelete = async () => {
     if (categoryToDelete) {
-      await deleteCategory(categoryToDelete.id);
-      handleCloseDelete();
+      try {
+        await deleteCategory(categoryToDelete.id);
+        setSnackbar({ open: true, message: 'Catégorie supprimée', severity: 'success' });
+        handleCloseDelete();
+      } catch (err) {
+        setSnackbar({ open: true, message: err?.message || 'Erreur lors de la suppression', severity: 'error' });
+      }
     }
   };
 
@@ -324,6 +398,16 @@ function AdminCategories() {
         </Alert>
       )}
 
+      {activeCompany && (
+        <Alert
+          icon={<BusinessIcon fontSize="inherit" />}
+          severity="info"
+          sx={{ mb: 2, borderRadius: '10px' }}
+        >
+          Société active : <strong>{activeCompany.raison_sociale}</strong>
+        </Alert>
+      )}
+
       {/* Tableau */}
       <TableContainer
         sx={{
@@ -370,7 +454,8 @@ function AdminCategories() {
             ) : (
               categories.map((cat, index) => {
                 const count = getArticleCount(cat.id);
-                const tva = TVA_BY_CATEGORY[cat.nom];
+                const taux = cat.tauxTva ?? cat.taux_tva;
+                const tva = taux != null ? tvaChipStyle(taux) : null;
                 const hasArticles = count > 0;
 
                 return (
@@ -636,6 +721,21 @@ function AdminCategories() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity={snackbar.severity}
+          onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+          sx={{ width: '100%' }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

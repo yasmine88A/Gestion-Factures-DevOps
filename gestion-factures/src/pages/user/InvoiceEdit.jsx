@@ -10,6 +10,7 @@ import {
   Select,
   MenuItem,
   FormControl,
+  InputLabel,
   Paper,
   Table,
   TableBody,
@@ -36,8 +37,9 @@ import {
   calculateMethod3,
   calculateMethod4,
   formatCurrency,
+  SUPPORTED_CURRENCIES,
 } from '../../utils/calculations';
-import * as firebaseService from '../../services/firebaseService';
+import * as factureService from '../../services/factureService';
 
 const NAVY = '#0A0F2C';
 const GOLD = '#F0B429';
@@ -107,7 +109,7 @@ function InvoiceEdit() {
       setLoading(true);
       setLoadError(null);
       try {
-        const f = await firebaseService.getFactureById(id);
+        const f = await factureService.getFactureById(id);
         if (cancelled) return;
         if (!f) { setLoadError('Facture introuvable'); return; }
         const isOwner = f.created_by === currentUser?.uid;
@@ -133,6 +135,8 @@ function InvoiceEdit() {
           date_creation: facture.date_creation ? new Date(facture.date_creation) : new Date(),
           methode_calcul: facture.methode_calcul ?? 1,
           remise_globale: facture.remise_globale ?? 0,
+          devise: facture.devise ?? 'MAD',
+          taux_change: facture.taux_change ?? '',
           articles: (facture.articles ?? []).map((a, i) => ({
             _rowId: i,
             article_id: a.article_id ?? '',
@@ -149,6 +153,8 @@ function InvoiceEdit() {
           date_creation: new Date(),
           methode_calcul: 1,
           remise_globale: 0,
+          devise: 'MAD',
+          taux_change: '',
           articles: [defaultArticleRow()],
         },
     validationSchema: invoiceSchema,
@@ -173,29 +179,19 @@ function InvoiceEdit() {
           categorie_id: a.categorie_id,
         }));
 
-        let calc;
-        if (values.methode_calcul === 1) calc = calculateMethod1(artsForCalc);
-        else if (values.methode_calcul === 2) calc = calculateMethod2(artsForCalc);
-        else if (values.methode_calcul === 3) calc = calculateMethod3(artsForCalc, values.remise_globale);
-        else calc = calculateMethod4(artsForCalc, categories);
-
-        const tvaAmount = calc.total_tva ?? calc.tva ?? 0;
         const dateCreation = values.date_creation instanceof Date
           ? values.date_creation.getTime()
           : (values.date_creation?.getTime?.() ?? Date.now());
 
-        const updateData = {
+        await factureService.updateFacture(id, {
           date_creation: dateCreation,
           client_id: values.client_id,
           articles: arts,
           methode_calcul: values.methode_calcul,
           remise_globale: values.remise_globale ?? 0,
-          total_ht: calc.total_ht,
-          tva: tvaAmount,
-          total_ttc: calc.total_ttc,
-        };
-
-        await firebaseService.updateFacture(id, updateData);
+          devise: values.devise,
+          taux_change: values.taux_change !== '' ? values.taux_change : undefined,
+        });
         setSnackbar({ open: true, message: 'Facture mise à jour avec succès', severity: 'success' });
         setTimeout(() => navigate(`/factures/${id}`), 1500);
       } catch (err) {
@@ -210,8 +206,11 @@ function InvoiceEdit() {
 
   const selectedClient = clients.find((c) => c.id === formik.values.client_id);
   const showRemiseGlobale = formik.values.methode_calcul === 3;
+  const showTauxChange = formik.values.devise && formik.values.devise !== 'MAD';
   const methode_calcul = formik.values.methode_calcul;
   const articles = formik.values.articles;
+  const devise = formik.values.devise || 'MAD';
+  const fmt = (amount) => formatCurrency(amount, devise);
 
   const pushArticle = useCallback(() => {
     formik.setFieldValue('articles', [...formik.values.articles, defaultArticleRow()]);
@@ -360,6 +359,44 @@ function InvoiceEdit() {
             slotProps={{ textField: { fullWidth: true, sx: fieldSx } }}
           />
 
+          <FormControl fullWidth sx={{ ...fieldSx, mt: 2 }}>
+            <InputLabel sx={{ '&.Mui-focused': { color: GOLD } }}>Devise</InputLabel>
+            <Select
+              name="devise"
+              value={formik.values.devise}
+              label="Devise"
+              onChange={(e) => {
+                formik.handleChange(e);
+                if (e.target.value === 'MAD') formik.setFieldValue('taux_change', '');
+              }}
+              sx={{
+                borderRadius: '10px',
+                backgroundColor: '#fff',
+                '& fieldset': { borderColor: 'rgba(10,15,44,0.12)' },
+                '&:hover fieldset': { borderColor: GOLD },
+                '&.Mui-focused fieldset': { borderColor: GOLD, borderWidth: '2px' },
+              }}
+            >
+              {SUPPORTED_CURRENCIES.map((d) => (
+                <MenuItem key={d} value={d}>{d}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+
+          {showTauxChange && (
+            <TextField
+              fullWidth
+              name="taux_change"
+              type="number"
+              label="Taux de change (1 unité = X MAD)"
+              value={formik.values.taux_change}
+              onChange={formik.handleChange}
+              inputProps={{ min: 0, step: 0.0001 }}
+              helperText="Optionnel — affichage informatif uniquement"
+              sx={fieldSx}
+            />
+          )}
+
           {/* Méthode de calcul */}
           <FormControl fullWidth sx={{ ...fieldSx, mt: 2 }}>
             <Select
@@ -468,38 +505,38 @@ function InvoiceEdit() {
 
             {methode_calcul === 1 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                <Typography>Total HT : {formatCurrency(recapitulatif.total_ht)}</Typography>
-                <Typography>TVA (20%) : {formatCurrency(recapitulatif.tva)}</Typography>
-                <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>Total TTC : {formatCurrency(recapitulatif.total_ttc)}</Typography>
+                <Typography>Total HT : {fmt(recapitulatif.total_ht)}</Typography>
+                <Typography>TVA (20%) : {fmt(recapitulatif.tva)}</Typography>
+                <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>Total TTC : {fmt(recapitulatif.total_ttc)}</Typography>
               </Box>
             )}
             {methode_calcul === 2 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                <Typography>Total HT : {formatCurrency(recapitulatif.total_ht)}</Typography>
-                <Typography>TVA (20%) : {formatCurrency(recapitulatif.tva)}</Typography>
-                <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>Total TTC : {formatCurrency(recapitulatif.total_ttc)}</Typography>
+                <Typography>Total HT : {fmt(recapitulatif.total_ht)}</Typography>
+                <Typography>TVA (20%) : {fmt(recapitulatif.tva)}</Typography>
+                <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>Total TTC : {fmt(recapitulatif.total_ttc)}</Typography>
               </Box>
             )}
             {methode_calcul === 3 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                <Typography>Total HT : {formatCurrency(recapitulatif.total_ht)}</Typography>
-                <Typography>Remise : -{formatCurrency(recapitulatif.remise_montant)}</Typography>
-                <Typography>Base TVA : {formatCurrency(recapitulatif.base_tva)}</Typography>
-                <Typography>TVA (20%) : {formatCurrency(recapitulatif.tva)}</Typography>
-                <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>Total TTC : {formatCurrency(recapitulatif.total_ttc)}</Typography>
+                <Typography>Total HT : {fmt(recapitulatif.total_ht)}</Typography>
+                <Typography>Remise : -{fmt(recapitulatif.remise_montant)}</Typography>
+                <Typography>Base TVA : {fmt(recapitulatif.base_tva)}</Typography>
+                <Typography>TVA (20%) : {fmt(recapitulatif.tva)}</Typography>
+                <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>Total TTC : {fmt(recapitulatif.total_ttc)}</Typography>
               </Box>
             )}
             {methode_calcul === 4 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                 {recapitulatif.tva_details?.map((d) => (
                   <Box key={d.nom} sx={{ display: 'flex', gap: 1 }}>
-                    <Typography>HT {d.nom} : {formatCurrency(d.ht)}</Typography>
-                    <Typography>TVA {d.taux * 100}% : {formatCurrency(d.tva)}</Typography>
+                    <Typography>HT {d.nom} : {fmt(d.ht)}</Typography>
+                    <Typography>TVA {d.taux * 100}% : {fmt(d.tva)}</Typography>
                   </Box>
                 ))}
-                <Typography sx={{ fontWeight: 600, mt: 1 }}>Total HT : {formatCurrency(recapitulatif.total_ht)}</Typography>
-                <Typography>TVA totale : {formatCurrency(recapitulatif.total_tva)}</Typography>
-                <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>Total TTC : {formatCurrency(recapitulatif.total_ttc)}</Typography>
+                <Typography sx={{ fontWeight: 600, mt: 1 }}>Total HT : {fmt(recapitulatif.total_ht)}</Typography>
+                <Typography>TVA totale : {fmt(recapitulatif.total_tva)}</Typography>
+                <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>Total TTC : {fmt(recapitulatif.total_ttc)}</Typography>
               </Box>
             )}
           </Box>

@@ -82,7 +82,9 @@ export function calculateMethod4(articles, categories = []) {
     const prix = Number(a.prix_unitaire) || 0;
     const total_ligne = qte * prix;
     const cat = catMap[a.categorie_id];
-    const taux = cat ? (TVA_BY_CATEGORY[cat.nom] ?? 0) : 0;
+    const taux = cat
+      ? (cat.tauxTva ?? cat.taux_tva ?? TVA_BY_CATEGORY[cat.nom] ?? 0)
+      : 0;
     const tva_ligne = total_ligne * taux;
     return { ...a, total_ligne, taux, tva_ligne, nom_categorie: cat?.nom };
   });
@@ -107,18 +109,40 @@ export function calculateMethod4(articles, categories = []) {
   return { lignes, total_ht, tva_details, total_tva, total_ttc };
 }
 
+export const SUPPORTED_CURRENCIES = ['MAD', 'EUR', 'USD'];
+
+const LOCALE_BY_DEVISE = {
+  MAD: 'fr-MA',
+  EUR: 'fr-FR',
+  USD: 'en-US',
+};
+
 /**
- * Formate un montant en MAD
+ * Formate un montant dans la devise indiquée
  * @param {number} montant
+ * @param {string} [devise='MAD']
  * @returns {string} ex: "8 500,00 MAD"
  */
-export function formatCurrency(montant) {
-  return new Intl.NumberFormat('fr-MA', {
+export function formatCurrency(montant, devise = 'MAD') {
+  const code = SUPPORTED_CURRENCIES.includes(devise) ? devise : 'MAD';
+  const locale = LOCALE_BY_DEVISE[code] || 'fr-MA';
+  return new Intl.NumberFormat(locale, {
     style: 'currency',
-    currency: 'MAD',
+    currency: code,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(montant) || 0);
+}
+
+/**
+ * @param {Array<{ devise?: string }>} items
+ * @returns {boolean}
+ */
+export function hasMixedCurrencies(items = []) {
+  const codes = new Set(
+    items.map((item) => item?.devise || 'MAD').filter(Boolean)
+  );
+  return codes.size > 1;
 }
 
 /**

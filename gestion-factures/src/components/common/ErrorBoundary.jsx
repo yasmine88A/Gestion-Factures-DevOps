@@ -8,17 +8,23 @@ const NAVY = '#0A0F2C';
 class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, errorMessage: '' };
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error) {
+    return { hasError: true, errorMessage: error?.message || '' };
   }
 
   componentDidCatch(error, errorInfo) {
     if (import.meta?.env?.DEV) {
       // eslint-disable-next-line no-console
       console.error('ErrorBoundary caught an error:', error, errorInfo);
+    }
+  }
+
+  componentDidUpdate(prevProps) {
+    if (this.props.resetKey !== prevProps.resetKey && this.state.hasError) {
+      this.setState({ hasError: false, errorMessage: '' });
     }
   }
 
@@ -44,6 +50,23 @@ class ErrorBoundary extends Component {
           <Typography sx={{ color: '#64748b', fontSize: '0.92rem', mb: 2 }}>
             L’application a rencontré un problème inattendu. Tu peux revenir en arrière ou rafraîchir la page.
           </Typography>
+          {import.meta?.env?.DEV && this.state.errorMessage && (
+            <Typography
+              component="pre"
+              sx={{
+                fontSize: '0.75rem',
+                color: '#dc2626',
+                mb: 2,
+                p: 1.5,
+                borderRadius: '8px',
+                backgroundColor: 'rgba(220,38,38,0.06)',
+                overflow: 'auto',
+                whiteSpace: 'pre-wrap',
+              }}
+            >
+              {this.state.errorMessage}
+            </Typography>
+          )}
 
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             <Button
@@ -70,4 +93,3 @@ class ErrorBoundary extends Component {
 }
 
 export default ErrorBoundary;
-

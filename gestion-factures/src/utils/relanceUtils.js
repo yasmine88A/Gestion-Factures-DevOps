@@ -118,7 +118,9 @@ export function buildRelanceList(factures = []) {
       return { ...f, retard, priorite, score, joursTotal };
     })
     .sort((a, b) => {
-      const ordreDiff = PRIORITE_CONFIG[a.priorite].ordre - PRIORITE_CONFIG[b.priorite].ordre;
+      const ordreA = PRIORITE_CONFIG[a.priorite]?.ordre ?? 99;
+      const ordreB = PRIORITE_CONFIG[b.priorite]?.ordre ?? 99;
+      const ordreDiff = ordreA - ordreB;
       if (ordreDiff !== 0) return ordreDiff;
       return b.score - a.score;
     });

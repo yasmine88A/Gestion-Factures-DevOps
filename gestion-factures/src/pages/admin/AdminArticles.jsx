@@ -1,4 +1,4 @@
-﻿import { useState, useMemo } from 'react';
+﻿import { useState, useMemo, useEffect } from 'react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -26,22 +26,28 @@ import {
   InputLabel,
   TextField,
   FormHelperText,
+  Snackbar,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import InventoryIcon from '@mui/icons-material/Inventory';
+import BusinessIcon from '@mui/icons-material/Business';
 import { useArticles } from '../../hooks/useArticles';
+import { useCompany } from '../../contexts/CompanyContext';
+import { formatCurrency } from '../../utils/calculations';
 
 const NAVY = '#0A0F2C';
 const GOLD = '#F0B429';
 const TEXT_DARK = '#1A1F36';
 
-const TVA_BY_CATEGORY = {
-  Informatique: '20%',
-  Services: '10%',
-  Formation: '0%',
-};
+function getCategoryTvaLabel(categories, categorieId) {
+  const cat = categories.find((c) => String(c.id) === String(categorieId));
+  if (!cat) return '—';
+  const taux = cat.tauxTva ?? cat.taux_tva;
+  if (taux == null) return '—';
+  return `${Math.round(taux * 100)} %`;
+}
 
 const fieldSx = {
   mb: 2,
@@ -70,14 +76,6 @@ const selectSx = {
   '&.Mui-focused fieldset': { borderColor: GOLD, borderWidth: '2px' },
 };
 
-function formatMAD(value) {
-  return new Intl.NumberFormat('fr-MA', {
-    style: 'currency',
-    currency: 'MAD',
-    minimumFractionDigits: 2,
-  }).format(value);
-}
-
 const articleSchema = Yup.object({
   designation: Yup.string()
     .required('La désignation est requise')
@@ -86,12 +84,11 @@ const articleSchema = Yup.object({
     .typeError('Le prix doit être un nombre')
     .required('Le prix unitaire est requis')
     .positive('Le prix doit être positif'),
-  categorie_id: Yup.number()
-    .required('La catégorie est requise')
-    .typeError('Veuillez sélectionner une catégorie'),
+  categorie_id: Yup.string()
+    .required('La catégorie est requise'),
 });
 
-function ArticleForm({ open, onClose, article, categories, onSubmit }) {
+function ArticleForm({ open, onClose, article, categories, onSubmit, devise = 'MAD' }) {
   const isEdit = Boolean(article);
 
   const formik = useFormik({
@@ -107,7 +104,7 @@ function ArticleForm({ open, onClose, article, categories, onSubmit }) {
         await onSubmit({
           ...values,
           prix_unitaire: Number(values.prix_unitaire),
-          categorie_id: Number(values.categorie_id),
+          categorie_id: String(values.categorie_id),
         });
         onClose();
       } finally {
@@ -182,7 +179,7 @@ function ArticleForm({ open, onClose, article, categories, onSubmit }) {
           <TextField
             fullWidth
             name="prix_unitaire"
-            label="Prix unitaire (MAD) *"
+            label={`Prix unitaire (${devise}) *`}
             type="number"
             inputProps={{ min: 0, step: '0.01' }}
             value={formik.values.prix_unitaire}
@@ -269,20 +266,27 @@ function ArticleForm({ open, onClose, article, categories, onSubmit }) {
 
 function AdminArticles() {
   const { articles, categories, loading, error, addArticle, updateArticle, deleteArticle } = useArticles();
+  const { activeCompany, activeCompanyId } = useCompany();
+  const devise = activeCompany?.devise_defaut || 'MAD';
   const [filterCatId, setFilterCatId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingArticle, setEditingArticle] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [articleToDelete, setArticleToDelete] = useState(null);
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
+
+  useEffect(() => {
+    setFilterCatId('');
+  }, [activeCompanyId]);
 
   const getCategoryName = (categorieId) => {
-    const cat = categories.find((c) => c.id === categorieId);
+    const cat = categories.find((c) => String(c.id) === String(categorieId));
     return cat ? cat.nom : '—';
   };
 
   const filteredArticles = useMemo(() => {
     if (!filterCatId) return articles;
-    return articles.filter((a) => a.categorie_id === Number(filterCatId));
+    return articles.filter((a) => String(a.categorie_id) === String(filterCatId));
   }, [articles, filterCatId]);
 
   const handleOpenAdd = () => { setEditingArticle(null); setFormOpen(true); };
@@ -290,10 +294,17 @@ function AdminArticles() {
   const handleCloseForm = () => { setFormOpen(false); setEditingArticle(null); };
 
   const handleFormSubmit = async (values) => {
-    if (editingArticle) {
-      await updateArticle(editingArticle.id, values);
-    } else {
-      await addArticle(values);
+    try {
+      if (editingArticle) {
+        await updateArticle(editingArticle.id, values);
+        setSnackbar({ open: true, message: 'Article modifié avec succès', severity: 'success' });
+      } else {
+        await addArticle(values);
+        setSnackbar({ open: true, message: 'Article créé avec succès', severity: 'success' });
+      }
+    } catch (err) {
+      setSnackbar({ open: true, message: err?.message || 'Erreur lors de l\'enregistrement', severity: 'error' });
+      throw err;
     }
   };
 
@@ -301,8 +312,13 @@ function AdminArticles() {
   const handleCloseDelete = () => { setDeleteDialogOpen(false); setArticleToDelete(null); };
   const handleConfirmDelete = async () => {
     if (articleToDelete) {
-      await deleteArticle(articleToDelete.id);
-      handleCloseDelete();
+      try {
+        await deleteArticle(articleToDelete.id);
+        setSnackbar({ open: true, message: 'Article supprimé', severity: 'success' });
+        handleCloseDelete();
+      } catch (err) {
+        setSnackbar({ open: true, message: err?.message || 'Erreur lors de la suppression', severity: 'error' });
+      }
     }
   };
 
@@ -392,6 +408,16 @@ function AdminArticles() {
         </Alert>
       )}
 
+      {activeCompany && (
+        <Alert
+          icon={<BusinessIcon fontSize="inherit" />}
+          severity="info"
+          sx={{ mb: 2, borderRadius: '10px' }}
+        >
+          Société active : <strong>{activeCompany.raison_sociale}</strong> ({devise})
+        </Alert>
+      )}
+
       {/* Filtre par catégorie */}
       <FormControl size="small" sx={{ mb: 2.5, minWidth: 240 }}>
         <InputLabel sx={{ fontSize: '0.875rem' }}>Filtrer par catégorie</InputLabel>
@@ -464,7 +490,7 @@ function AdminArticles() {
             ) : (
               filteredArticles.map((article, index) => {
                 const catName = getCategoryName(article.categorie_id);
-                const tva = TVA_BY_CATEGORY[catName] ?? '—';
+                const tva = getCategoryTvaLabel(categories, article.categorie_id);
                 return (
                   <TableRow
                     key={article.id}
@@ -488,7 +514,7 @@ function AdminArticles() {
 
                     <TableCell>
                       <Chip
-                        label={formatMAD(article.prix_unitaire)}
+                        label={formatCurrency(article.prix_unitaire, devise)}
                         size="small"
                         sx={{
                           backgroundColor: `rgba(240,180,41,0.12)`,
@@ -574,6 +600,7 @@ function AdminArticles() {
         article={editingArticle}
         categories={categories}
         onSubmit={handleFormSubmit}
+        devise={devise}
       />
 
       {/* Dialog de suppression */}
@@ -646,6 +673,21 @@ function AdminArticles() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity={snackbar.severity}
+          onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+          sx={{ width: '100%' }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

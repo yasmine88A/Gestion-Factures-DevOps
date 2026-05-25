@@ -1,7 +1,8 @@
+import { useEffect, useState, useMemo } from 'react';
 import {
   Box, Typography, Grid, Paper,
   Table, TableBody, TableCell, TableContainer,
-  TableHead, TableRow, Chip, Button, Skeleton
+  TableHead, TableRow, Chip, Button, Skeleton, Snackbar, Alert
 } from '@mui/material';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
@@ -11,10 +12,16 @@ import ScheduleIcon from '@mui/icons-material/Schedule';
 import CancelIcon from '@mui/icons-material/Cancel';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
-import { useInvoices } from '../../hooks/useInvoices';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import { useClients } from '../../hooks/useClients';
-import { getAdminStats } from '../../utils/dashboardStats';
-import { formatCurrency } from '../../utils/calculations';
+import {
+  getAdminDashboardStats,
+  getMonthlyRevenueChart,
+  getInvoicesByStatusChart,
+  getInvoicesTrendChart,
+} from '../../services/dashboardService';
+import { exportFacturesExcel } from '../../services/factureService';
+import { formatCurrency, hasMixedCurrencies } from '../../utils/calculations';
 import KPICard from '../../components/dashboard/KPICard';
 import MonthlyRevenueChart from '../../components/dashboard/MonthlyRevenueChart';
 import StatusPieChart from '../../components/dashboard/StatusPieChart';
@@ -27,26 +34,91 @@ const STATUT_CONFIG = {
   REJETEE:    { label: 'Rejetée',    color: '#dc2626', bg: 'rgba(220,38,38,0.15)'  },
 };
 
+const EMPTY_STATS = {
+  total_factures: 0,
+  total_clients: 0,
+  total_encaisse: 0,
+  factures_en_attente: 0,
+  factures_rejetees: 0,
+  montant_moyen: 0,
+  recent_factures_en_attente: [],
+};
+
 function AdminDashboard() {
   const navigate = useNavigate();
-  const { factures, loading: loadingFactures } = useInvoices(null);
-  const { clients, loading: loadingClients } = useClients();
+  const [stats, setStats] = useState(EMPTY_STATS);
+  const [caMensuel, setCaMensuel] = useState([]);
+  const [repartition, setRepartition] = useState([]);
+  const [facturesParMois, setFacturesParMois] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
+  const { clients, loading: clientsLoading } = useClients();
 
-  const stats = getAdminStats(factures, clients);
-  const loading = loadingFactures || loadingClients;
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const [s, ca, rep, trend] = await Promise.all([
+          getAdminDashboardStats(),
+          getMonthlyRevenueChart(),
+          getInvoicesByStatusChart(),
+          getInvoicesTrendChart(),
+        ]);
+        if (!cancelled) {
+          setStats(s);
+          setCaMensuel(ca);
+          setRepartition(rep);
+          setFacturesParMois(trend);
+        }
+      } catch {
+        if (!cancelled) {
+          setStats(EMPTY_STATS);
+          setCaMensuel([]);
+          setRepartition([]);
+          setFacturesParMois([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
-  const clientMap = Object.fromEntries((clients || []).map((c) => [c.id, c]));
+  const pageLoading = loading || clientsLoading;
+
+  const clientMap = useMemo(
+    () => Object.fromEntries((clients || []).map((c) => [c.id, c])),
+    [clients]
+  );
   const getClientName = (clientId) => clientMap[clientId]?.nom ?? '—';
+  const mixedCurrencies = hasMixedCurrencies(stats.recent_factures_en_attente || []);
+  const moneyTrend = mixedCurrencies
+    ? { value: 0, label: 'Montants mixtes — non consolidés' }
+    : undefined;
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await exportFacturesExcel();
+      setSnackbar({ open: true, message: 'Export Excel téléchargé', severity: 'success' });
+    } catch {
+      setSnackbar({ open: true, message: 'Erreur lors de l\'export Excel', severity: 'error' });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <Box sx={{ p: 3, width: '100%', boxSizing: 'border-box' }}>
 
-      {/* En-tête */}
       <Box sx={{
         background: 'linear-gradient(135deg, #0A0F2C 0%, #141c3f 100%)',
         borderRadius: '16px',
         px: 4, py: 3, mb: 4,
-        display: 'flex', alignItems: 'center', gap: 2,
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        flexWrap: 'wrap', gap: 2,
         boxShadow: '0 8px 32px rgba(10,15,44,0.18)',
         position: 'relative', overflow: 'hidden',
       }}>
@@ -56,54 +128,68 @@ function AdminDashboard() {
           background: 'radial-gradient(circle, rgba(240,180,41,0.12) 0%, transparent 70%)',
           pointerEvents: 'none',
         }} />
-        <Box sx={{
-          width: 48, height: 48, borderRadius: '12px',
-          background: 'linear-gradient(135deg, #F0B429 0%, #FFD95A 100%)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          flexShrink: 0,
-        }}>
-          <AdminPanelSettingsIcon sx={{ color: '#0A0F2C', fontSize: 24 }} />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <Box sx={{
+            width: 48, height: 48, borderRadius: '12px',
+            background: 'linear-gradient(135deg, #F0B429 0%, #FFD95A 100%)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            flexShrink: 0,
+          }}>
+            <AdminPanelSettingsIcon sx={{ color: '#0A0F2C', fontSize: 24 }} />
+          </Box>
+          <Box>
+            <Typography sx={{ color: '#fff', fontWeight: 700, fontSize: '1.4rem', lineHeight: 1.2 }}>
+              Dashboard Administrateur
+            </Typography>
+            <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.85rem', mt: 0.3 }}>
+              Vue globale des performances et validation des factures
+            </Typography>
+          </Box>
         </Box>
-        <Box>
-          <Typography sx={{ color: '#fff', fontWeight: 700, fontSize: '1.4rem', lineHeight: 1.2 }}>
-            Dashboard Administrateur
-          </Typography>
-          <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.85rem', mt: 0.3 }}>
-            Vue globale des performances et validation des factures
-          </Typography>
-        </Box>
+        <Button
+          variant="contained"
+          startIcon={<FileDownloadIcon />}
+          disabled={exporting}
+          onClick={handleExport}
+          sx={{
+            backgroundColor: '#F0B429',
+            color: '#0A0F2C',
+            fontWeight: 700,
+            borderRadius: '10px',
+            '&:hover': { backgroundColor: '#FFD95A' },
+          }}
+        >
+          {exporting ? 'Export…' : 'Exporter Excel'}
+        </Button>
       </Box>
 
-      {/* KPI Cards */}
       <Grid container spacing={2}>
         {[
           { title: 'Total Factures', value: stats.total_factures,                 icon: <ReceiptLongIcon />, color: '#F0B429' },
-          { title: 'Total Encaissé', value: formatCurrency(stats.total_encaisse),  icon: <AttachMoneyIcon />, color: '#059669' },
+          { title: 'Total Encaissé', value: formatCurrency(stats.total_encaisse),  icon: <AttachMoneyIcon />, color: '#059669', trend: moneyTrend },
           { title: 'Total Clients',  value: stats.total_clients,                  icon: <PeopleIcon />,      color: '#0A0F2C' },
           { title: 'En attente',     value: stats.factures_en_attente,            icon: <ScheduleIcon />,    color: '#D97706' },
           { title: 'Rejetées',       value: stats.factures_rejetees,              icon: <CancelIcon />,      color: '#dc2626' },
-          { title: 'Montant moyen',  value: formatCurrency(stats.montant_moyen),  icon: <TrendingUpIcon />,  color: '#6366f1' },
+          { title: 'Montant moyen',  value: formatCurrency(stats.montant_moyen),  icon: <TrendingUpIcon />,  color: '#6366f1', trend: moneyTrend },
         ].map((kpi) => (
           <Grid item xs={12} sm={6} md={4} key={kpi.title}>
-            <KPICard {...kpi} loading={loading} />
+            <KPICard {...kpi} loading={pageLoading} />
           </Grid>
         ))}
       </Grid>
 
-      {/* Graphiques — 3 colonnes strictement égales (1/3 chacune) */}
       <Box sx={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(3, 1fr)',
+        gridTemplateColumns: { xs: '1fr', lg: 'repeat(3, 1fr)' },
         gap: 2,
         mt: 1,
         width: '100%',
       }}>
-        <MonthlyRevenueChart data={stats.ca_mensuel} loading={loading} />
-        <StatusPieChart data={stats.repartition_statuts} loading={loading} />
-        <InvoicesLineChart data={stats.factures_par_mois} loading={loading} />
+        <MonthlyRevenueChart data={caMensuel} loading={pageLoading} />
+        <StatusPieChart data={repartition} loading={pageLoading} />
+        <InvoicesLineChart data={facturesParMois} loading={pageLoading} />
       </Box>
 
-      {/* Table factures en attente */}
       <Paper elevation={0} sx={{
         p: 4, mt: 2,
         borderRadius: '16px',
@@ -114,7 +200,7 @@ function AdminDashboard() {
         <Typography sx={{ fontWeight: 700, color: '#0A0F2C', mb: 2, fontSize: '1.1rem' }}>
           Factures en attente de validation
         </Typography>
-        {loading ? (
+        {pageLoading ? (
           <Skeleton variant="rectangular" height={200} sx={{ borderRadius: '10px' }} />
         ) : stats.recent_factures_en_attente?.length === 0 ? (
           <Typography color="text.secondary" sx={{ py: 3 }}>
@@ -140,7 +226,7 @@ function AdminDashboard() {
                       <TableCell sx={{ fontWeight: 500 }}>{f.numero ?? '—'}</TableCell>
                       <TableCell>{getClientName(f.client_id)}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 600 }}>
-                        {formatCurrency(f.total_ttc)}
+                        {formatCurrency(f.total_ttc, f.devise)}
                       </TableCell>
                       <TableCell>
                         <Chip label={cfg.label} size="small"
@@ -159,6 +245,17 @@ function AdminDashboard() {
           Aller à la validation
         </Button>
       </Paper>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity={snackbar.severity} onClose={() => setSnackbar((s) => ({ ...s, open: false }))}>
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

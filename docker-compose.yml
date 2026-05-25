@@ -1,0 +1,28 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: facturation-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./facturation-api
+    container_name: facturation-api
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/facturation
+      APP_CORS_ORIGINS: http://localhost:5173
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo_data:

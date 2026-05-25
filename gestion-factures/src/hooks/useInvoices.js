@@ -1,32 +1,37 @@
 import { useState, useEffect, useCallback } from 'react';
-import * as firebaseService from '../services/firebaseService';
+import { auth } from '../services/firebase';
+import * as factureService from '../services/factureService';
+import { useCompany } from '../contexts/CompanyContext';
 
-export function useInvoices(userId = null) {
+export function useInvoices() {
+  const { activeCompanyId } = useCompany();
   const [factures, setFactures] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const refreshFactures = useCallback(async () => {
+    if (!auth.currentUser) {
+      setFactures([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const data = await firebaseService.getFactures();
-      const filtered = userId
-        ? data.filter((f) => f.created_by === userId)
-        : data;
-      setFactures(filtered);
+      const data = await factureService.getFactures();
+      setFactures(data);
     } catch (err) {
       setError(err?.message || 'Erreur lors du chargement des factures');
       setFactures([]);
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [activeCompanyId]);
 
   const deleteFacture = useCallback(async (id) => {
     setError(null);
     try {
-      await firebaseService.deleteFacture(id);
+      await factureService.deleteFacture(id);
       setFactures((prev) => prev.filter((f) => f.id !== id));
     } catch (err) {
       setError(err?.message || 'Erreur lors de la suppression');
@@ -35,26 +40,8 @@ export function useInvoices(userId = null) {
   }, []);
 
   useEffect(() => {
-    setLoading(true);
-    setError(null);
-
-    const unsubscribe = firebaseService.subscribeFactures(
-      (data) => {
-        const filtered = userId
-          ? data.filter((f) => f.created_by === userId)
-          : data;
-        setFactures(filtered);
-        setLoading(false);
-      },
-      (err) => {
-        setError(err?.message || 'Erreur lors du chargement des factures');
-        setFactures([]);
-        setLoading(false);
-      }
-    );
-
-    return () => unsubscribe();
-  }, [userId]);
+    refreshFactures();
+  }, [refreshFactures]);
 
   return {
     factures,

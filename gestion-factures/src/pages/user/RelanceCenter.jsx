@@ -308,7 +308,7 @@ function RelanceCenter() {
                       </TableCell>
                       <TableCell align="right">
                         <Typography sx={{ fontWeight: 700, fontSize: '0.88rem', color: NAVY }}>
-                          {formatCurrency(f.total_ttc)}
+                          {formatCurrency(f.total_ttc, f.devise)}
                         </Typography>
                       </TableCell>
                       <TableCell sx={{ minWidth: 150 }}>

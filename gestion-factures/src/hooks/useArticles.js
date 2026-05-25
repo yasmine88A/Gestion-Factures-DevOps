@@ -1,19 +1,30 @@
 import { useState, useEffect, useCallback } from 'react';
-import * as jsonService from '../services/jsonService';
+import * as articleService from '../services/articleService';
+import * as categoryService from '../services/categoryService';
+import { useAuth } from '../contexts/AuthContext';
+import { useCompany } from '../contexts/CompanyContext';
 
 export function useArticles() {
+  const { currentUser } = useAuth();
+  const { activeCompanyId } = useCompany();
   const [articles, setArticles] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const refreshAll = useCallback(async () => {
+    if (!currentUser) {
+      setArticles([]);
+      setCategories([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const [arts, cats] = await Promise.all([
-        jsonService.getArticles(),
-        jsonService.getCategories(),
+        articleService.getArticles(),
+        categoryService.getCategories(),
       ]);
       setArticles(arts);
       setCategories(cats);
@@ -24,18 +35,16 @@ export function useArticles() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [currentUser, activeCompanyId]);
 
   useEffect(() => {
     refreshAll();
   }, [refreshAll]);
 
-  // === ARTICLES ===
-
   const addArticle = useCallback(async (data) => {
     setError(null);
     try {
-      const created = await jsonService.addArticle(data);
+      const created = await articleService.addArticle(data);
       setArticles((prev) => [...prev, created]);
       return created;
     } catch (err) {
@@ -47,7 +56,7 @@ export function useArticles() {
   const updateArticle = useCallback(async (id, data) => {
     setError(null);
     try {
-      const updated = await jsonService.updateArticle(id, data);
+      const updated = await articleService.updateArticle(id, data);
       setArticles((prev) => prev.map((a) => (a.id === id ? updated : a)));
       return updated;
     } catch (err) {
@@ -59,7 +68,7 @@ export function useArticles() {
   const deleteArticle = useCallback(async (id) => {
     setError(null);
     try {
-      await jsonService.deleteArticle(id);
+      await articleService.deleteArticle(id);
       setArticles((prev) => prev.filter((a) => a.id !== id));
     } catch (err) {
       setError(err?.message || "Erreur lors de la suppression de l'article");
@@ -67,12 +76,10 @@ export function useArticles() {
     }
   }, []);
 
-  // === CATÉGORIES ===
-
   const addCategory = useCallback(async (data) => {
     setError(null);
     try {
-      const created = await jsonService.addCategory(data);
+      const created = await categoryService.addCategory(data);
       setCategories((prev) => [...prev, created]);
       return created;
     } catch (err) {
@@ -84,7 +91,7 @@ export function useArticles() {
   const updateCategory = useCallback(async (id, data) => {
     setError(null);
     try {
-      const updated = await jsonService.updateCategory(id, data);
+      const updated = await categoryService.updateCategory(id, data);
       setCategories((prev) => prev.map((c) => (c.id === id ? updated : c)));
       return updated;
     } catch (err) {
@@ -96,7 +103,7 @@ export function useArticles() {
   const deleteCategory = useCallback(async (id) => {
     setError(null);
     try {
-      await jsonService.deleteCategory(id);
+      await categoryService.deleteCategory(id);
       setCategories((prev) => prev.filter((c) => c.id !== id));
     } catch (err) {
       setError(err?.message || 'Erreur lors de la suppression de la catégorie');

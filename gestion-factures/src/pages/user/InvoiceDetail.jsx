@@ -19,6 +19,8 @@ import {
   DialogContentText,
   DialogActions,
   Snackbar,
+  Avatar,
+  Divider,
 } from '@mui/material';
 import { useParams, useNavigate } from 'react-router-dom';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -26,12 +28,21 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import PersonIcon from '@mui/icons-material/Person';
+import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
+import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined';
+import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
+import DrawIcon from '@mui/icons-material/Draw';
 import { useAuth } from '../../contexts/AuthContext';
-import * as firebaseService from '../../services/firebaseService';
+import * as factureService from '../../services/factureService';
+import * as clientService from '../../services/clientService';
 import { useArticles } from '../../hooks/useArticles';
 import PaymentForm from '../../components/factures/PaymentForm';
+import SignaturePad from '../../components/factures/SignaturePad';
 import { formatCurrency } from '../../utils/calculations';
 import { generateInvoicePDF } from '../../utils/pdfGenerator';
+import * as settingsService from '../../services/settingsService';
+import { useUI } from '../../contexts/UIContext';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 
@@ -44,12 +55,78 @@ const STATUT_CONFIG = {
   REJETEE: { label: 'Rejetée', color: '#dc2626', bg: 'rgba(220,38,38,0.15)' },
 };
 
+function getInitials(nom) {
+  if (!nom) return '?';
+  const parts = nom.trim().split(' ');
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return nom.slice(0, 2).toUpperCase();
+}
+
+function ClientInfoField({ icon: Icon, label, value }) {
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'flex-start',
+        gap: 1.5,
+        p: 2,
+        borderRadius: '12px',
+        backgroundColor: 'rgba(10,15,44,0.025)',
+        border: '1px solid rgba(10,15,44,0.06)',
+        minHeight: 72,
+      }}
+    >
+      <Box
+        sx={{
+          width: 36,
+          height: 36,
+          borderRadius: '10px',
+          backgroundColor: 'rgba(240,180,41,0.12)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+        }}
+      >
+        <Icon sx={{ fontSize: 18, color: GOLD }} />
+      </Box>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography
+          sx={{
+            fontSize: '0.7rem',
+            fontWeight: 600,
+            letterSpacing: 0.6,
+            textTransform: 'uppercase',
+            color: '#8A94A6',
+            mb: 0.4,
+          }}
+        >
+          {label}
+        </Typography>
+        <Typography
+          sx={{
+            fontSize: '0.9rem',
+            fontWeight: 500,
+            color: value ? NAVY : '#B0B7C3',
+            wordBreak: 'break-word',
+          }}
+        >
+          {value || 'Non renseigné'}
+        </Typography>
+      </Box>
+    </Box>
+  );
+}
+
 function InvoiceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { currentUser, userRole } = useAuth();
   const { categories } = useArticles();
+  const { notify } = useUI();
   const [facture, setFacture] = useState(null);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [emailLoading, setEmailLoading] = useState(false);
   const [client, setClient] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -63,10 +140,7 @@ function InvoiceDetail() {
       setLoading(true);
       setError(null);
       try {
-        const [f, c] = await Promise.all([
-          firebaseService.getFactureById(id),
-          null,
-        ]);
+        const f = await factureService.getFactureById(id);
         if (cancelled) return;
         if (!f) {
           setError('Facture introuvable');
@@ -82,7 +156,7 @@ function InvoiceDetail() {
         }
         setFacture(f);
         if (f.client_id) {
-          const clientData = await firebaseService.getClientById(f.client_id);
+          const clientData = await clientService.getClientById(f.client_id);
           if (!cancelled) setClient(clientData);
         }
       } catch (err) {
@@ -108,15 +182,52 @@ function InvoiceDetail() {
     }
   };
 
-  const handleDownloadPdf = () => {
-    if (!facture) return;
-    generateInvoicePDF(facture, client ?? {}, facture.articles ?? [], categories ?? []);
+  const handleDownloadPdf = async () => {
+    if (!facture || facture.statut === 'REJETEE') return;
+    setPdfLoading(true);
+    try {
+      const settings = await settingsService.getSettings();
+      await generateInvoicePDF(facture, client ?? {}, facture.articles ?? [], {
+        settings,
+        client: client ?? {},
+        signatureDataUrl: facture.signature_data,
+      });
+      notify({ message: 'PDF téléchargé', severity: 'success' });
+    } catch (err) {
+      notify({ message: err?.message || 'Erreur génération PDF', severity: 'error' });
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
+  const handleSaveSignature = async (dataUrl) => {
+    try {
+      const updated = await factureService.saveSignature(facture.id, dataUrl);
+      setFacture(updated);
+      notify({ message: 'Signature électronique enregistrée', severity: 'success' });
+    } catch (err) {
+      notify({ message: err?.message || 'Erreur signature', severity: 'error' });
+    }
+  };
+
+  const handleSendEmail = async () => {
+    if (!facture?.id || facture.statut !== 'PAYEE') return;
+    setEmailLoading(true);
+    try {
+      const updated = await factureService.sendFactureByEmail(facture.id);
+      setFacture(updated);
+      notify({ message: `Facture envoyée à ${updated.email_sent_to}`, severity: 'success' });
+    } catch (err) {
+      notify({ message: err?.message || 'Erreur envoi email', severity: 'error' });
+    } finally {
+      setEmailLoading(false);
+    }
   };
 
   const handleConfirmDelete = async () => {
     if (!facture) return;
     try {
-      await firebaseService.deleteFacture(facture.id);
+      await factureService.deleteFacture(facture.id);
       setSnackbar({ open: true, message: `Facture ${facture.numero} supprimée`, severity: 'success' });
       setDeleteDialogOpen(false);
       setTimeout(() => navigate('/factures'), 800);
@@ -126,6 +237,7 @@ function InvoiceDetail() {
   };
 
   const canEdit = facture?.statut === 'EN_ATTENTE';
+  const canSendEmail = facture?.statut === 'PAYEE' && Boolean(client?.email?.trim());
 
   if (loading) {
     return (
@@ -154,6 +266,8 @@ function InvoiceDetail() {
   }
 
   const statutCfg = STATUT_CONFIG[facture.statut] ?? STATUT_CONFIG.EN_ATTENTE;
+  const devise = facture.devise || 'MAD';
+  const fmt = (amount) => fmt(amount, devise);
 
   return (
     <Box>
@@ -214,14 +328,30 @@ function InvoiceDetail() {
             variant="outlined"
             startIcon={<PictureAsPdfIcon />}
             onClick={handleDownloadPdf}
+            disabled={pdfLoading || facture.statut === 'REJETEE'}
             sx={{
               borderColor: GOLD,
               color: GOLD,
               '&:hover': { borderColor: GOLD, backgroundColor: 'rgba(240,180,41,0.1)' },
             }}
           >
-            Télécharger PDF
+            {pdfLoading ? 'Génération…' : 'Télécharger PDF'}
           </Button>
+          {canSendEmail && (
+            <Button
+              variant="outlined"
+              startIcon={<EmailOutlinedIcon />}
+              onClick={handleSendEmail}
+              disabled={emailLoading}
+              sx={{
+                borderColor: 'rgba(255,255,255,0.4)',
+                color: '#fff',
+                '&:hover': { borderColor: GOLD, backgroundColor: 'rgba(240,180,41,0.1)' },
+              }}
+            >
+              {emailLoading ? 'Envoi…' : 'Envoyer par email'}
+            </Button>
+          )}
           {canEdit && (
             <Button
               variant="contained"
@@ -319,16 +449,121 @@ function InvoiceDetail() {
           mb: 3,
         }}
       >
-        <Typography sx={{ fontWeight: 700, color: NAVY, mb: 2 }}>Client</Typography>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-          <Typography><strong>{client?.nom ?? '—'}</strong></Typography>
-          <Typography sx={{ color: '#6B7280', fontSize: '0.875rem' }}>
-            {client?.email} · {client?.tel}
-          </Typography>
-          <Typography sx={{ color: '#6B7280', fontSize: '0.875rem' }}>
-            {client?.adresse}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
+          <Box
+            sx={{
+              width: 40,
+              height: 40,
+              borderRadius: '10px',
+              background: `linear-gradient(135deg, ${NAVY} 0%, #1a2750 100%)`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <PersonIcon sx={{ color: GOLD, fontSize: 20 }} />
+          </Box>
+          <Typography sx={{ fontWeight: 700, color: NAVY, fontSize: '1.05rem' }}>
+            Informations client
           </Typography>
         </Box>
+
+        {client ? (
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: { xs: 'column', md: 'row' },
+              gap: 3,
+              alignItems: { xs: 'stretch', md: 'flex-start' },
+            }}
+          >
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 2,
+                minWidth: { md: 240 },
+                p: 2.5,
+                borderRadius: '14px',
+                background: `linear-gradient(135deg, rgba(10,15,44,0.03) 0%, rgba(240,180,41,0.06) 100%)`,
+                border: '1px solid rgba(10,15,44,0.06)',
+              }}
+            >
+              <Avatar
+                sx={{
+                  width: 56,
+                  height: 56,
+                  background: `linear-gradient(135deg, ${NAVY} 0%, #1a2750 100%)`,
+                  fontSize: '1rem',
+                  fontWeight: 700,
+                  border: `2px solid rgba(240,180,41,0.35)`,
+                  color: GOLD,
+                }}
+              >
+                {getInitials(client.nom)}
+              </Avatar>
+              <Box>
+                <Typography sx={{ fontWeight: 700, fontSize: '1.1rem', color: NAVY, lineHeight: 1.3 }}>
+                  {client.nom}
+                </Typography>
+                <Chip
+                  label="Client facturé"
+                  size="small"
+                  sx={{
+                    mt: 0.75,
+                    height: 22,
+                    fontSize: '0.72rem',
+                    fontWeight: 600,
+                    backgroundColor: 'rgba(240,180,41,0.15)',
+                    color: '#92680A',
+                  }}
+                />
+              </Box>
+            </Box>
+
+            <Divider
+              orientation="vertical"
+              flexItem
+              sx={{ display: { xs: 'none', md: 'block' }, borderColor: 'rgba(10,15,44,0.08)' }}
+            />
+
+            <Box
+              sx={{
+                flex: 1,
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+                gap: 2,
+              }}
+            >
+              <ClientInfoField
+                icon={EmailOutlinedIcon}
+                label="Email"
+                value={client.email}
+              />
+              <ClientInfoField
+                icon={PhoneOutlinedIcon}
+                label="Téléphone"
+                value={client.tel}
+              />
+              <Box sx={{ gridColumn: { xs: '1', sm: '1 / -1' } }}>
+                <ClientInfoField
+                  icon={LocationOnOutlinedIcon}
+                  label="Adresse"
+                  value={client.adresse}
+                />
+              </Box>
+            </Box>
+          </Box>
+        ) : (
+          <Alert severity="warning" sx={{ borderRadius: '12px' }}>
+            Client introuvable ou supprimé.
+          </Alert>
+        )}
+        {facture.email_sent_at && (
+          <Typography sx={{ mt: 2, fontSize: '0.82rem', color: '#059669' }}>
+            Dernier envoi email : {formatDate(facture.email_sent_at)} → {facture.email_sent_to}
+          </Typography>
+        )}
       </Paper>
 
       <Paper
@@ -358,10 +593,10 @@ function InvoiceDetail() {
                 <TableRow key={i}>
                   <TableCell>{a.designation ?? '—'}</TableCell>
                   <TableCell align="right">{a.qte}</TableCell>
-                  <TableCell align="right">{formatCurrency(a.prix_unitaire)}</TableCell>
+                  <TableCell align="right">{fmt(a.prix_unitaire)}</TableCell>
                   <TableCell align="right">{a.remise ? `${a.remise}%` : '0%'}</TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600 }}>
-                    {formatCurrency(a.total_ligne ?? a.qte * a.prix_unitaire * (1 - (a.remise || 0) / 100))}
+                    {fmt(a.total_ligne ?? a.qte * a.prix_unitaire * (1 - (a.remise || 0) / 100))}
                   </TableCell>
                 </TableRow>
               ))}
@@ -371,13 +606,97 @@ function InvoiceDetail() {
 
         <Box sx={{ mt: 3, pt: 2, borderTop: '1px solid rgba(10,15,44,0.08)' }}>
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.5 }}>
-            <Typography>Total HT : {formatCurrency(facture.total_ht)}</Typography>
-            <Typography>TVA : {formatCurrency(facture.tva)}</Typography>
+            <Typography>Total HT : {fmt(facture.total_ht)}</Typography>
+            <Typography>TVA : {fmt(facture.tva)}</Typography>
             <Typography sx={{ fontWeight: 700, fontSize: '1.1rem', color: GOLD }}>
-              Total TTC : {formatCurrency(facture.total_ttc)}
+              Total TTC : {fmt(facture.total_ttc)}
             </Typography>
+            {facture.taux_change && devise !== 'MAD' && (
+              <Typography sx={{ fontSize: '0.82rem', color: '#6B7280' }}>
+                Taux indicatif : 1 {devise} = {facture.taux_change} MAD
+                {facture.total_ttc
+                  ? ` (≈ ${formatCurrency(facture.total_ttc * facture.taux_change, 'MAD')})`
+                  : ''}
+              </Typography>
+            )}
           </Box>
         </Box>
+      </Paper>
+
+      <Paper
+        elevation={0}
+        sx={{
+          p: 4,
+          borderRadius: '16px',
+          border: '1px solid rgba(10,15,44,0.08)',
+          boxShadow: '0 4px 24px rgba(10,15,44,0.06)',
+          mb: 3,
+        }}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
+          <Box
+            sx={{
+              width: 40,
+              height: 40,
+              borderRadius: '10px',
+              background: `linear-gradient(135deg, ${NAVY} 0%, #1a2750 100%)`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <DrawIcon sx={{ color: GOLD, fontSize: 20 }} />
+          </Box>
+          <Typography sx={{ fontWeight: 700, color: NAVY, fontSize: '1.05rem' }}>
+            Signature électronique
+          </Typography>
+        </Box>
+
+        {facture.signature_data ? (
+          <Box>
+            <Box
+              component="img"
+              src={facture.signature_data}
+              alt="Signature"
+              sx={{
+                maxWidth: 280,
+                maxHeight: 100,
+                border: '1px solid rgba(10,15,44,0.12)',
+                borderRadius: '10px',
+                bgcolor: '#fff',
+                p: 1,
+              }}
+            />
+            <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+              <Typography sx={{ fontSize: '0.875rem', color: '#059669', fontWeight: 600 }}>
+                Signé électroniquement le {formatDate(facture.signed_at)}
+              </Typography>
+              {facture.signed_by_name && (
+                <Typography sx={{ fontSize: '0.82rem', color: '#6B7280' }}>
+                  Signataire : {facture.signed_by_name}
+                </Typography>
+              )}
+              {facture.signature_hash && (
+                <Typography
+                  sx={{
+                    fontSize: '0.72rem',
+                    color: '#8A94A6',
+                    fontFamily: 'monospace',
+                    wordBreak: 'break-all',
+                  }}
+                >
+                  Empreinte SHA-256 : {facture.signature_hash}
+                </Typography>
+              )}
+            </Box>
+          </Box>
+        ) : canEdit ? (
+          <SignaturePad onSave={handleSaveSignature} disabled={!canEdit} />
+        ) : (
+          <Typography sx={{ fontSize: '0.875rem', color: '#8A94A6' }}>
+            Aucune signature enregistrée.
+          </Typography>
+        )}
       </Paper>
 
       <Paper

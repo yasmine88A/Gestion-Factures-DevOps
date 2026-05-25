@@ -12,14 +12,17 @@ import {
 } from '@mui/material';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import PeopleIcon from '@mui/icons-material/People';
+import PersonIcon from '@mui/icons-material/Person';
 import DescriptionIcon from '@mui/icons-material/Description';
 import LogoutIcon from '@mui/icons-material/Logout';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import CategoryIcon from '@mui/icons-material/Category';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import BusinessIcon from '@mui/icons-material/Business';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
+import ArchiveIcon from '@mui/icons-material/Archive';
 import { useAuth } from '../../contexts/AuthContext';
 import { useInvoices } from '../../hooks/useInvoices';
 import { buildRelanceList } from '../../utils/relanceUtils';
@@ -33,10 +36,13 @@ const userMenuItems = [
   { path: '/dashboard', label: 'Dashboard', icon: <DashboardIcon />, end: true },
   { path: '/clients', label: 'Clients', icon: <PeopleIcon /> },
   { path: '/factures', label: 'Factures', icon: <DescriptionIcon /> },
+  { path: '/archives', label: 'Archives', icon: <ArchiveIcon /> },
+  { path: '/profile', label: 'Mon profil', icon: <PersonIcon /> },
 ];
 
 const adminMenuItems = [
   { path: '/admin', label: 'Dashboard Admin', icon: <AdminPanelSettingsIcon />, end: true },
+  { path: '/admin/companies', label: 'Sociétés', icon: <BusinessIcon /> },
   { path: '/admin/articles', label: 'Articles', icon: <InventoryIcon /> },
   { path: '/admin/categories', label: 'Cat\xE9gories', icon: <CategoryIcon /> },
   { path: '/admin/validation', label: 'Validation factures', icon: <CheckCircleIcon /> },

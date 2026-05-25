@@ -14,7 +14,7 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { fr } from 'date-fns/locale';
-import * as firebaseService from '../../services/firebaseService';
+import * as factureService from '../../services/factureService';
 
 const NAVY = '#0A0F2C';
 const GOLD = '#F0B429';
@@ -82,7 +82,7 @@ function PaymentForm({ facture, onSuccess, userRole = 'user' }) {
               ? values.date_encaissement.getTime()
               : null;
         }
-        await firebaseService.updateFacture(facture.id, payload);
+        await factureService.updatePayment(facture.id, payload);
         formik.setStatus({ type: 'success', message: 'Paiement mis à jour' });
         onSuccess?.(payload);
       } catch (err) {

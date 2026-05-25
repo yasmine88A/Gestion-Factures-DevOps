@@ -1,4 +1,4 @@
-﻿import { useState, useMemo, useCallback } from 'react';
+﻿import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -27,6 +27,7 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import { useClients } from '../../hooks/useClients';
 import { useArticles } from '../../hooks/useArticles';
 import { useAuth } from '../../contexts/AuthContext';
+import { useCompany } from '../../contexts/CompanyContext';
 import { useNavigate } from 'react-router-dom';
 import ArticleRow from '../../components/factures/ArticleRow';
 import {
@@ -35,8 +36,11 @@ import {
   calculateMethod3,
   calculateMethod4,
   formatCurrency,
+  SUPPORTED_CURRENCIES,
 } from '../../utils/calculations';
-import * as firebaseService from '../../services/firebaseService';
+import * as factureService from '../../services/factureService';
+import * as settingsService from '../../services/settingsService';
+import { useUI } from '../../contexts/UIContext';
 
 const NAVY = '#0A0F2C';
 const GOLD = '#F0B429';
@@ -88,6 +92,8 @@ const invoiceSchema = Yup.object({
 function InvoiceCreate() {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
+  const { activeCompany } = useCompany();
+  const { notify } = useUI();
   const { clients, loading: clientsLoading } = useClients(currentUser?.uid);
   const { articles: articlesCatalog, categories, error: articlesError } = useArticles();
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
@@ -98,6 +104,8 @@ function InvoiceCreate() {
       date_creation: new Date(),
       methode_calcul: 1,
       remise_globale: 0,
+      devise: 'MAD',
+      taux_change: '',
       articles: [defaultArticleRow()],
     },
     validationSchema: invoiceSchema,
@@ -121,38 +129,21 @@ function InvoiceCreate() {
           categorie_id: a.categorie_id,
         }));
 
-        let calc;
-        if (values.methode_calcul === 1) calc = calculateMethod1(artsForCalc);
-        else if (values.methode_calcul === 2) calc = calculateMethod2(artsForCalc);
-        else if (values.methode_calcul === 3) calc = calculateMethod3(artsForCalc, values.remise_globale);
-        else calc = calculateMethod4(artsForCalc, categories);
-
-        const tvaAmount = calc.total_tva ?? calc.tva ?? 0;
-        const numero = await firebaseService.getNextInvoiceNumber();
         const dateCreation = values.date_creation instanceof Date
           ? values.date_creation.getTime()
           : (values.date_creation?.getTime?.() ?? Date.now());
 
-        const factureData = {
-          numero,
-          date_creation: dateCreation,
+        const created = await factureService.createFacture({
           client_id: values.client_id,
           articles: arts,
           methode_calcul: values.methode_calcul,
           remise_globale: values.remise_globale ?? 0,
-          total_ht: calc.total_ht,
-          tva: tvaAmount,
-          total_ttc: calc.total_ttc,
-          statut: 'EN_ATTENTE',
-          date_depot: null,
-          date_encaissement: null,
-          type_virement: null,
-          validated_by_admin: null,
-          created_by: currentUser.uid,
-        };
-
-        await firebaseService.addFacture(factureData);
-        setSnackbar({ open: true, message: `Facture ${numero} créée avec succès`, severity: 'success' });
+          date_creation: dateCreation,
+          devise: values.devise,
+          taux_change: values.taux_change !== '' ? values.taux_change : undefined,
+        });
+        setSnackbar({ open: true, message: `Facture ${created.numero} créée avec succès`, severity: 'success' });
+        notify({ message: `Facture ${created.numero} créée`, severity: 'success' });
         setTimeout(() => navigate('/factures'), 1500);
       } catch (err) {
         setSnackbar({
@@ -164,10 +155,25 @@ function InvoiceCreate() {
     },
   });
 
+  useEffect(() => {
+    settingsService.getSettings().then((s) => {
+      const d = activeCompany?.devise_defaut || s?.deviseDefaut || 'MAD';
+      formik.setFieldValue('devise', d);
+    }).catch(() => {
+      if (activeCompany?.devise_defaut) {
+        formik.setFieldValue('devise', activeCompany.devise_defaut);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCompany?.id]);
+
   const selectedClient = clients.find((c) => c.id === formik.values.client_id);
   const showRemiseGlobale = formik.values.methode_calcul === 3;
+  const showTauxChange = formik.values.devise && formik.values.devise !== 'MAD';
   const methode_calcul = formik.values.methode_calcul;
   const articles = formik.values.articles;
+  const devise = formik.values.devise || 'MAD';
+  const fmt = (amount) => formatCurrency(amount, devise);
 
   // Manual array helpers (FieldArray requires <Formik> context, not useFormik)
   const pushArticle = useCallback(() => {
@@ -290,6 +296,46 @@ function InvoiceCreate() {
               },
             }}
           />
+
+          <FormControl fullWidth sx={{ ...fieldSx, mt: 2 }}>
+            <InputLabel sx={{ '&.Mui-focused': { color: GOLD } }}>Devise</InputLabel>
+            <Select
+              name="devise"
+              value={formik.values.devise}
+              onChange={(e) => {
+                formik.handleChange(e);
+                if (e.target.value === 'MAD') {
+                  formik.setFieldValue('taux_change', '');
+                }
+              }}
+              label="Devise"
+              sx={{
+                borderRadius: '10px',
+                backgroundColor: '#fff',
+                '& fieldset': { borderColor: 'rgba(10,15,44,0.12)' },
+                '&:hover fieldset': { borderColor: GOLD },
+                '&.Mui-focused fieldset': { borderColor: GOLD, borderWidth: '2px' },
+              }}
+            >
+              {SUPPORTED_CURRENCIES.map((d) => (
+                <MenuItem key={d} value={d}>{d}</MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+
+          {showTauxChange && (
+            <TextField
+              fullWidth
+              name="taux_change"
+              type="number"
+              label="Taux de change (1 unité = X MAD)"
+              value={formik.values.taux_change}
+              onChange={formik.handleChange}
+              inputProps={{ min: 0, step: 0.0001 }}
+              helperText="Optionnel — affichage informatif uniquement"
+              sx={fieldSx}
+            />
+          )}
 
           {/* Méthode de calcul */}
           <FormControl fullWidth sx={{ ...fieldSx, mt: 2 }}>
@@ -415,32 +461,32 @@ function InvoiceCreate() {
 
             {methode_calcul === 1 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                <Typography>Total HT : {formatCurrency(recapitulatif.total_ht)}</Typography>
-                <Typography>TVA (20%) : {formatCurrency(recapitulatif.tva)}</Typography>
+                <Typography>Total HT : {fmt(recapitulatif.total_ht)}</Typography>
+                <Typography>TVA (20%) : {fmt(recapitulatif.tva)}</Typography>
                 <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>
-                  Total TTC : {formatCurrency(recapitulatif.total_ttc)}
+                  Total TTC : {fmt(recapitulatif.total_ttc)}
                 </Typography>
               </Box>
             )}
 
             {methode_calcul === 2 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                <Typography>Total HT : {formatCurrency(recapitulatif.total_ht)}</Typography>
-                <Typography>TVA (20%) : {formatCurrency(recapitulatif.tva)}</Typography>
+                <Typography>Total HT : {fmt(recapitulatif.total_ht)}</Typography>
+                <Typography>TVA (20%) : {fmt(recapitulatif.tva)}</Typography>
                 <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>
-                  Total TTC : {formatCurrency(recapitulatif.total_ttc)}
+                  Total TTC : {fmt(recapitulatif.total_ttc)}
                 </Typography>
               </Box>
             )}
 
             {methode_calcul === 3 && (
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                <Typography>Total HT : {formatCurrency(recapitulatif.total_ht)}</Typography>
-                <Typography>Remise : -{formatCurrency(recapitulatif.remise_montant)}</Typography>
-                <Typography>Base TVA : {formatCurrency(recapitulatif.base_tva)}</Typography>
-                <Typography>TVA (20%) : {formatCurrency(recapitulatif.tva)}</Typography>
+                <Typography>Total HT : {fmt(recapitulatif.total_ht)}</Typography>
+                <Typography>Remise : -{fmt(recapitulatif.remise_montant)}</Typography>
+                <Typography>Base TVA : {fmt(recapitulatif.base_tva)}</Typography>
+                <Typography>TVA (20%) : {fmt(recapitulatif.tva)}</Typography>
                 <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>
-                  Total TTC : {formatCurrency(recapitulatif.total_ttc)}
+                  Total TTC : {fmt(recapitulatif.total_ttc)}
                 </Typography>
               </Box>
             )}
@@ -449,14 +495,14 @@ function InvoiceCreate() {
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
                 {recapitulatif.tva_details?.map((d) => (
                   <Box key={d.nom} sx={{ display: 'flex', gap: 1 }}>
-                    <Typography>HT {d.nom} : {formatCurrency(d.ht)}</Typography>
-                    <Typography>TVA {d.taux * 100}% : {formatCurrency(d.tva)}</Typography>
+                    <Typography>HT {d.nom} : {fmt(d.ht)}</Typography>
+                    <Typography>TVA {d.taux * 100}% : {fmt(d.tva)}</Typography>
                   </Box>
                 ))}
-                <Typography sx={{ fontWeight: 600, mt: 1 }}>Total HT : {formatCurrency(recapitulatif.total_ht)}</Typography>
-                <Typography>TVA totale : {formatCurrency(recapitulatif.total_tva)}</Typography>
+                <Typography sx={{ fontWeight: 600, mt: 1 }}>Total HT : {fmt(recapitulatif.total_ht)}</Typography>
+                <Typography>TVA totale : {fmt(recapitulatif.total_tva)}</Typography>
                 <Typography sx={{ fontWeight: 700, color: GOLD, mt: 1 }}>
-                  Total TTC : {formatCurrency(recapitulatif.total_ttc)}
+                  Total TTC : {fmt(recapitulatif.total_ttc)}
                 </Typography>
               </Box>
             )}

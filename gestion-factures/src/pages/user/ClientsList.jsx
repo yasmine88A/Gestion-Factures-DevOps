@@ -21,28 +21,48 @@ import {
   Skeleton,
   Avatar,
   Chip,
+  Snackbar,
+  Stack,
+  Tooltip,
+  Paper,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import SearchIcon from '@mui/icons-material/Search';
+import ClearIcon from '@mui/icons-material/Clear';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
+import EmailIcon from '@mui/icons-material/Email';
+import PhoneIcon from '@mui/icons-material/Phone';
+import LocationOnIcon from '@mui/icons-material/LocationOn';
+import BusinessIcon from '@mui/icons-material/Business';
 import { useAuth } from '../../contexts/AuthContext';
 import { useClients } from '../../hooks/useClients';
+import { useCompany } from '../../contexts/CompanyContext';
 import ClientForm from '../../components/clients/ClientForm';
 
 const NAVY = '#0A0F2C';
+const NAVY_DARK = '#141c3f';
 const GOLD = '#F0B429';
+const GOLD_LIGHT = '#FFD95A';
 
 function getInitials(nom) {
   if (!nom) return '?';
-  const parts = nom.trim().split(' ');
+  const parts = nom.trim().split(/\s+/);
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
   return nom.slice(0, 2).toUpperCase();
 }
 
+function clientColor(name = '') {
+  const palette = ['#0A0F2C', '#F0B429', '#059669', '#D97706', '#6366f1', '#dc2626', '#0891b2', '#9333ea'];
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % palette.length;
+  return palette[h];
+}
+
 function ClientsList() {
   const { currentUser, userRole } = useAuth();
+  const { activeCompany } = useCompany();
   const isAdmin = userRole === 'admin';
   const { clients, loading, error, addClient, updateClient, deleteClient } = useClients(isAdmin ? null : currentUser?.uid);
   const [search, setSearch] = useState('');
@@ -50,38 +70,59 @@ function ClientsList() {
   const [editingClient, setEditingClient] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [clientToDelete, setClientToDelete] = useState(null);
+  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
   const submittingRef = useRef(false);
 
   const filteredClients = useMemo(() => {
     if (!search.trim()) return clients;
     const term = search.trim().toLowerCase();
-    return clients.filter((c) => c.nom?.toLowerCase().includes(term));
+    return clients.filter((c) =>
+      c.nom?.toLowerCase().includes(term) ||
+      c.email?.toLowerCase().includes(term) ||
+      c.tel?.toLowerCase().includes(term)
+    );
   }, [clients, search]);
 
   const handleOpenAdd = () => { setEditingClient(null); setFormOpen(true); };
   const handleOpenEdit = (client) => { setEditingClient(client); setFormOpen(true); };
   const handleCloseForm = () => { setFormOpen(false); setEditingClient(null); };
+
   const handleFormSubmit = async (values) => {
     if (submittingRef.current) return;
     submittingRef.current = true;
     try {
-      if (editingClient) await updateClient(editingClient.id, values);
-      else await addClient({ ...values, created_by: currentUser?.uid });
+      if (editingClient) {
+        await updateClient(editingClient.id, values);
+        setSnackbar({ open: true, message: 'Client modifié avec succès', severity: 'success' });
+      } else {
+        await addClient(values);
+        setSnackbar({ open: true, message: 'Client créé avec succès', severity: 'success' });
+      }
       handleCloseForm();
+    } catch (err) {
+      setSnackbar({ open: true, message: err?.message || 'Erreur lors de l\'enregistrement', severity: 'error' });
     } finally {
       submittingRef.current = false;
     }
   };
+
   const handleOpenDelete = (client) => { setClientToDelete(client); setDeleteDialogOpen(true); };
   const handleCloseDelete = () => { setDeleteDialogOpen(false); setClientToDelete(null); };
   const handleConfirmDelete = async () => {
-    if (clientToDelete) { await deleteClient(clientToDelete.id); handleCloseDelete(); }
+    if (!clientToDelete) return;
+    try {
+      await deleteClient(clientToDelete.id);
+      setSnackbar({ open: true, message: 'Client supprimé', severity: 'success' });
+      handleCloseDelete();
+    } catch (err) {
+      setSnackbar({ open: true, message: err?.message || 'Erreur lors de la suppression', severity: 'error' });
+    }
   };
 
   if (loading) {
     return (
-      <Box>
-        <Skeleton variant="rectangular" height={88} sx={{ mb: 3, borderRadius: '16px' }} />
+      <Box sx={{ p: { xs: 2, md: 3 } }}>
+        <Skeleton variant="rectangular" height={140} sx={{ mb: 3, borderRadius: '20px' }} />
         <Skeleton variant="rectangular" height={56} sx={{ mb: 2, borderRadius: '10px' }} />
         <Skeleton variant="rectangular" height={400} sx={{ borderRadius: '16px' }} />
       </Box>
@@ -89,117 +130,182 @@ function ClientsList() {
   }
 
   return (
-    <Box>
-      {/* ── En-tête premium ── */}
+    <Box sx={{ p: { xs: 2, md: 3 } }}>
+      {/* HERO */}
       <Box
         sx={{
-          background: `linear-gradient(135deg, ${NAVY} 0%, #141c3f 100%)`,
-          borderRadius: '16px',
-          px: 4, py: 3,
+          background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 60%, #1a2350 100%)`,
+          borderRadius: '20px',
+          px: { xs: 3, md: 5 },
+          py: { xs: 3, md: 4 },
           mb: 3,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 2,
-          boxShadow: '0 8px 32px rgba(10,15,44,0.18)',
+          color: '#fff',
           position: 'relative',
           overflow: 'hidden',
+          boxShadow: '0 12px 40px rgba(10,15,44,0.25)',
         }}
       >
-        {/* Décoration */}
         <Box sx={{
-          position: 'absolute', top: -40, right: -40,
-          width: 180, height: 180, borderRadius: '50%',
-          background: `radial-gradient(circle, rgba(240,180,41,0.12) 0%, transparent 70%)`,
+          position: 'absolute', top: -80, right: -80,
+          width: 280, height: 280, borderRadius: '50%',
+          background: `radial-gradient(circle, rgba(240,180,41,0.22) 0%, transparent 70%)`,
+          pointerEvents: 'none',
+        }} />
+        <Box sx={{
+          position: 'absolute', bottom: -60, left: '35%',
+          width: 200, height: 200, borderRadius: '50%',
+          background: `radial-gradient(circle, rgba(99,102,241,0.16) 0%, transparent 70%)`,
           pointerEvents: 'none',
         }} />
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <Box sx={{
-            width: 48, height: 48, borderRadius: '12px',
-            background: `linear-gradient(135deg, #C89A1A 0%, #F0B429 35%, #FFD95A 65%, #F0B429 100%)`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            flexShrink: 0,
-          }}>
-            <PeopleAltIcon sx={{ color: NAVY, fontSize: 24 }} />
+        <Box sx={{
+          position: 'relative', zIndex: 1,
+          display: 'flex', flexWrap: 'wrap',
+          justifyContent: 'space-between', alignItems: 'center',
+          gap: 3,
+        }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2.5 }}>
+            <Box sx={{
+              width: 60, height: 60, borderRadius: '14px',
+              background: `linear-gradient(135deg, ${GOLD} 0%, ${GOLD_LIGHT} 100%)`,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              boxShadow: '0 8px 20px rgba(240,180,41,0.35)',
+              border: '3px solid rgba(255,255,255,0.15)',
+            }}>
+              <PeopleAltIcon sx={{ color: NAVY, fontSize: 30 }} />
+            </Box>
+            <Box>
+              <Typography sx={{
+                color: 'rgba(255,255,255,0.65)',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                letterSpacing: 1.2,
+                textTransform: 'uppercase',
+                mb: 0.3,
+              }}>
+                Gestion
+              </Typography>
+              <Typography sx={{
+                fontWeight: 800,
+                fontSize: { xs: '1.5rem', md: '1.9rem' },
+                lineHeight: 1.15,
+                background: `linear-gradient(90deg, #fff 0%, ${GOLD_LIGHT} 100%)`,
+                WebkitBackgroundClip: 'text',
+                WebkitTextFillColor: 'transparent',
+              }}>
+                Clients
+              </Typography>
+              <Typography sx={{
+                color: 'rgba(255,255,255,0.5)',
+                fontSize: '0.82rem',
+                mt: 0.5,
+              }}>
+                {clients.length} client{clients.length !== 1 ? 's' : ''} enregistré{clients.length !== 1 ? 's' : ''}
+              </Typography>
+            </Box>
           </Box>
-          <Box>
-            <Typography sx={{ color: '#fff', fontWeight: 700, fontSize: '1.4rem', lineHeight: 1.2 }}>
-              Clients
-            </Typography>
-            <Typography sx={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.82rem', mt: 0.3 }}>
-              {clients.length} client{clients.length !== 1 ? 's' : ''} enregistré{clients.length !== 1 ? 's' : ''}
-            </Typography>
-          </Box>
-        </Box>
 
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={handleOpenAdd}
-          sx={{
-            backgroundColor: GOLD,
-            color: NAVY,
-            fontWeight: 700,
-            fontSize: '0.85rem',
-            letterSpacing: 0.8,
-            borderRadius: '10px',
-            px: 2.5, py: 1.1,
-            boxShadow: `0 4px 16px rgba(240,180,41,0.35)`,
-            transition: 'all 0.2s ease',
-            '&:hover': {
-              backgroundColor: '#FFD95A',
-              boxShadow: `0 6px 24px rgba(240,180,41,0.5)`,
-              transform: 'translateY(-1px)',
-            },
-          }}
-        >
-          Nouveau client
-        </Button>
+          <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+            {activeCompany && (
+              <Chip
+                icon={<BusinessIcon sx={{ color: `${GOLD} !important`, fontSize: 16 }} />}
+                label={activeCompany.raison_sociale}
+                sx={{
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  border: '1px solid rgba(255,255,255,0.15)',
+                  color: '#fff',
+                  fontWeight: 600,
+                  fontSize: '0.78rem',
+                  height: 36,
+                  px: 0.5,
+                }}
+              />
+            )}
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={handleOpenAdd}
+              sx={{
+                backgroundColor: GOLD,
+                color: NAVY,
+                fontWeight: 700,
+                borderRadius: '10px',
+                px: 2.5, py: 1,
+                boxShadow: '0 6px 20px rgba(240,180,41,0.45)',
+                transition: 'all 0.2s ease',
+                '&:hover': {
+                  backgroundColor: GOLD_LIGHT,
+                  transform: 'translateY(-2px)',
+                  boxShadow: '0 10px 28px rgba(240,180,41,0.6)',
+                },
+              }}
+            >
+              Nouveau client
+            </Button>
+          </Stack>
+        </Box>
       </Box>
 
       {error && (
-        <Alert severity="error" sx={{ mb: 2, borderRadius: '10px' }}>
+        <Alert severity="error" sx={{ mb: 2, borderRadius: '12px' }}>
           {error}
         </Alert>
       )}
 
-      {/* ── Barre de recherche ── */}
-      <TextField
-        placeholder="Rechercher par nom..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        size="small"
+      {/* SEARCH BAR */}
+      <Paper
+        elevation={0}
         sx={{
           mb: 2.5,
-          maxWidth: 360,
-          '& .MuiOutlinedInput-root': {
-            borderRadius: '10px',
-            backgroundColor: '#fff',
-            fontSize: '0.875rem',
-            '& fieldset': { borderColor: 'rgba(10,15,44,0.12)' },
-            '&:hover fieldset': { borderColor: GOLD },
-            '&.Mui-focused fieldset': { borderColor: GOLD, borderWidth: '2px' },
-          },
-          '& .MuiInputLabel-root.Mui-focused': { color: GOLD },
+          p: 1.5,
+          borderRadius: '14px',
+          border: '1px solid rgba(10,15,44,0.06)',
+          boxShadow: '0 2px 12px rgba(10,15,44,0.04)',
+          backgroundColor: '#fff',
         }}
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <SearchIcon sx={{ color: '#8A94A6', fontSize: 18 }} />
-            </InputAdornment>
-          ),
-        }}
-      />
+      >
+        <TextField
+          fullWidth
+          placeholder="Rechercher par nom, email ou téléphone..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          size="small"
+          sx={{
+            '& .MuiOutlinedInput-root': {
+              borderRadius: '10px',
+              backgroundColor: 'rgba(10,15,44,0.025)',
+              fontSize: '0.9rem',
+              '& fieldset': { borderColor: 'transparent' },
+              '&:hover fieldset': { borderColor: GOLD },
+              '&.Mui-focused fieldset': { borderColor: GOLD, borderWidth: '2px' },
+              '&.Mui-focused': { backgroundColor: '#fff' },
+            },
+          }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon sx={{ color: '#8A94A6', fontSize: 20 }} />
+              </InputAdornment>
+            ),
+            endAdornment: search ? (
+              <InputAdornment position="end">
+                <IconButton size="small" onClick={() => setSearch('')}>
+                  <ClearIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              </InputAdornment>
+            ) : null,
+          }}
+        />
+      </Paper>
 
-      {/* ── Tableau ── */}
+      {/* TABLE */}
       <TableContainer
+        component={Paper}
+        elevation={0}
         sx={{
           borderRadius: '16px',
-          border: '1px solid rgba(10,15,44,0.08)',
+          border: '1px solid rgba(10,15,44,0.06)',
           boxShadow: '0 4px 24px rgba(10,15,44,0.06)',
-          backgroundColor: '#fff',
           overflow: 'hidden',
         }}
       >
@@ -207,19 +313,19 @@ function ClientsList() {
           <TableHead>
             <TableRow
               sx={{
-                background: `linear-gradient(90deg, ${NAVY} 0%, #141c3f 100%)`,
+                background: `linear-gradient(90deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`,
                 '& .MuiTableCell-root': {
-                  color: 'rgba(255,255,255,0.7)',
-                  fontWeight: 600,
-                  fontSize: '0.75rem',
-                  letterSpacing: 1,
+                  color: 'rgba(255,255,255,0.75)',
+                  fontWeight: 700,
+                  fontSize: '0.72rem',
+                  letterSpacing: 1.2,
                   textTransform: 'uppercase',
                   borderBottom: 'none',
                   py: 2,
                 },
               }}
             >
-              <TableCell>Nom</TableCell>
+              <TableCell>Client</TableCell>
               <TableCell>Email</TableCell>
               <TableCell>Téléphone</TableCell>
               <TableCell>Adresse</TableCell>
@@ -230,111 +336,184 @@ function ClientsList() {
           <TableBody>
             {filteredClients.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} align="center" sx={{ py: 6 }}>
-                  <PeopleAltIcon sx={{ fontSize: 40, color: 'rgba(10,15,44,0.12)', mb: 1, display: 'block', mx: 'auto' }} />
-                  <Typography sx={{ color: '#8A94A6', fontSize: '0.875rem' }}>
-                    {clients.length === 0
-                      ? 'Aucun client. Cliquez sur "Nouveau client" pour commencer.'
-                      : 'Aucun résultat pour votre recherche.'}
+                <TableCell colSpan={5} align="center" sx={{ py: 8, borderBottom: 'none' }}>
+                  <Box sx={{
+                    width: 72, height: 72, borderRadius: '50%',
+                    backgroundColor: 'rgba(240,180,41,0.1)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    mx: 'auto', mb: 2,
+                  }}>
+                    <PeopleAltIcon sx={{ color: GOLD, fontSize: 36 }} />
+                  </Box>
+                  <Typography sx={{ fontWeight: 700, color: NAVY, fontSize: '1rem', mb: 0.5 }}>
+                    {clients.length === 0 ? 'Aucun client enregistré' : 'Aucun résultat'}
                   </Typography>
+                  <Typography sx={{ color: '#8A94A6', fontSize: '0.85rem', mb: 2.5 }}>
+                    {clients.length === 0
+                      ? 'Commencez par créer votre premier client.'
+                      : `Essayez d'autres mots-clés que « ${search} ».`}
+                  </Typography>
+                  {clients.length === 0 && (
+                    <Button
+                      variant="contained"
+                      startIcon={<AddIcon />}
+                      onClick={handleOpenAdd}
+                      sx={{
+                        backgroundColor: NAVY,
+                        color: GOLD,
+                        fontWeight: 700,
+                        borderRadius: '10px',
+                        px: 3,
+                        '&:hover': { backgroundColor: NAVY_DARK },
+                      }}
+                    >
+                      Créer un client
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ) : (
-              filteredClients.map((client, index) => (
-                <TableRow
-                  key={client.id}
-                  sx={{
-                    backgroundColor: index % 2 === 0 ? '#fff' : 'rgba(10,15,44,0.018)',
-                    transition: 'background-color 0.15s ease',
-                    '&:hover': { backgroundColor: `rgba(240,180,41,0.06)` },
-                    '& .MuiTableCell-root': {
-                      borderBottom: '1px solid rgba(10,15,44,0.06)',
-                      py: 1.8,
-                      fontSize: '0.875rem',
-                      color: '#1A1F36',
-                    },
-                  }}
-                >
-                  {/* Nom avec avatar */}
-                  <TableCell>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <Avatar
-                        sx={{
-                          width: 34, height: 34,
-                          background: `linear-gradient(135deg, ${NAVY} 0%, #1a2750 100%)`,
-                          fontSize: '0.72rem', fontWeight: 700,
-                          border: `2px solid rgba(240,180,41,0.3)`,
-                          color: GOLD,
-                          flexShrink: 0,
-                        }}
-                      >
-                        {getInitials(client.nom)}
-                      </Avatar>
-                      <Typography sx={{ fontWeight: 600, fontSize: '0.875rem', color: NAVY }}>
-                        {client.nom}
-                      </Typography>
-                    </Box>
-                  </TableCell>
+              filteredClients.map((client, index) => {
+                const color = clientColor(client.nom);
+                return (
+                  <TableRow
+                    key={client.id}
+                    sx={{
+                      transition: 'background-color 0.15s ease',
+                      '&:hover': { backgroundColor: 'rgba(240,180,41,0.06)' },
+                      '& .MuiTableCell-root': {
+                        borderBottom: index === filteredClients.length - 1
+                          ? 'none'
+                          : '1px solid rgba(10,15,44,0.05)',
+                        py: 1.8,
+                        fontSize: '0.875rem',
+                        color: '#1A1F36',
+                      },
+                    }}
+                  >
+                    <TableCell>
+                      <Stack direction="row" spacing={1.5} alignItems="center">
+                        <Avatar sx={{
+                          width: 38, height: 38,
+                          bgcolor: `${color}1A`,
+                          color: color,
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          border: `2px solid ${color}33`,
+                        }}>
+                          {getInitials(client.nom)}
+                        </Avatar>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', color: NAVY, lineHeight: 1.2 }}>
+                            {client.nom}
+                          </Typography>
+                          {client.ice && (
+                            <Typography sx={{ color: '#8A94A6', fontSize: '0.72rem', fontFamily: 'monospace', mt: 0.2 }}>
+                              ICE: {client.ice}
+                            </Typography>
+                          )}
+                        </Box>
+                      </Stack>
+                    </TableCell>
 
-                  <TableCell sx={{ color: '#4A5568 !important' }}>{client.email}</TableCell>
-                  <TableCell>
-                    <Chip
-                      label={client.tel}
-                      size="small"
-                      sx={{
-                        backgroundColor: 'rgba(10,15,44,0.05)',
-                        color: '#4A5568',
-                        fontSize: '0.78rem',
-                        fontWeight: 500,
-                        height: 24,
-                        borderRadius: '6px',
-                      }}
-                    />
-                  </TableCell>
-                  <TableCell sx={{ maxWidth: 200, color: '#6B7280 !important', fontSize: '0.82rem !important' }}>
-                    {client.adresse}
-                  </TableCell>
+                    <TableCell>
+                      {client.email ? (
+                        <Stack direction="row" spacing={0.8} alignItems="center">
+                          <EmailIcon sx={{ color: '#8A94A6', fontSize: 14 }} />
+                          <Typography sx={{ fontSize: '0.85rem', color: '#4A5568' }}>
+                            {client.email}
+                          </Typography>
+                        </Stack>
+                      ) : (
+                        <Typography sx={{ color: '#CBD5E0', fontSize: '0.82rem' }}>—</Typography>
+                      )}
+                    </TableCell>
 
-                  <TableCell align="right">
-                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.5 }}>
-                      <IconButton
-                        size="small"
-                        onClick={() => handleOpenEdit(client)}
-                        title="Modifier"
-                        sx={{
-                          color: NAVY,
-                          backgroundColor: 'rgba(10,15,44,0.05)',
-                          borderRadius: '8px',
-                          width: 32, height: 32,
-                          '&:hover': {
-                            backgroundColor: `rgba(240,180,41,0.15)`,
-                            color: GOLD,
-                          },
-                        }}
-                      >
-                        <EditIcon sx={{ fontSize: 16 }} />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        onClick={() => handleOpenDelete(client)}
-                        title="Supprimer"
-                        sx={{
-                          color: '#e53e3e',
-                          backgroundColor: 'rgba(229,62,62,0.06)',
-                          borderRadius: '8px',
-                          width: 32, height: 32,
-                          '&:hover': {
-                            backgroundColor: 'rgba(229,62,62,0.15)',
-                            color: '#c53030',
-                          },
-                        }}
-                      >
-                        <DeleteIcon sx={{ fontSize: 16 }} />
-                      </IconButton>
-                    </Box>
-                  </TableCell>
-                </TableRow>
-              ))
+                    <TableCell>
+                      {client.tel ? (
+                        <Chip
+                          icon={<PhoneIcon sx={{ fontSize: '14px !important', color: '#4A5568 !important' }} />}
+                          label={client.tel}
+                          size="small"
+                          sx={{
+                            backgroundColor: 'rgba(10,15,44,0.05)',
+                            color: '#4A5568',
+                            fontSize: '0.78rem',
+                            fontWeight: 500,
+                            height: 26,
+                            borderRadius: '8px',
+                            fontFamily: 'monospace',
+                          }}
+                        />
+                      ) : (
+                        <Typography sx={{ color: '#CBD5E0', fontSize: '0.82rem' }}>—</Typography>
+                      )}
+                    </TableCell>
+
+                    <TableCell sx={{ maxWidth: 220 }}>
+                      {client.adresse ? (
+                        <Stack direction="row" spacing={0.6} alignItems="flex-start">
+                          <LocationOnIcon sx={{ color: '#8A94A6', fontSize: 14, mt: 0.2, flexShrink: 0 }} />
+                          <Typography sx={{
+                            color: '#6B7280',
+                            fontSize: '0.82rem',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                          }}>
+                            {client.adresse}
+                          </Typography>
+                        </Stack>
+                      ) : (
+                        <Typography sx={{ color: '#CBD5E0', fontSize: '0.82rem' }}>—</Typography>
+                      )}
+                    </TableCell>
+
+                    <TableCell align="right">
+                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                        <Tooltip title="Modifier">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleOpenEdit(client)}
+                            sx={{
+                              color: NAVY,
+                              backgroundColor: 'rgba(10,15,44,0.05)',
+                              borderRadius: '8px',
+                              width: 32, height: 32,
+                              '&:hover': {
+                                backgroundColor: 'rgba(240,180,41,0.15)',
+                                color: GOLD,
+                              },
+                            }}
+                          >
+                            <EditIcon sx={{ fontSize: 16 }} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Supprimer">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleOpenDelete(client)}
+                            sx={{
+                              color: '#e53e3e',
+                              backgroundColor: 'rgba(229,62,62,0.06)',
+                              borderRadius: '8px',
+                              width: 32, height: 32,
+                              '&:hover': {
+                                backgroundColor: 'rgba(229,62,62,0.15)',
+                                color: '#c53030',
+                              },
+                            }}
+                          >
+                            <DeleteIcon sx={{ fontSize: 16 }} />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
@@ -348,7 +527,7 @@ function ClientsList() {
         onSubmit={handleFormSubmit}
       />
 
-      {/* ── Dialog de suppression premium ── */}
+      {/* DELETE DIALOG */}
       <Dialog
         open={deleteDialogOpen}
         onClose={handleCloseDelete}
@@ -363,7 +542,7 @@ function ClientsList() {
         }}
       >
         <Box sx={{
-          background: `linear-gradient(135deg, ${NAVY} 0%, #141c3f 100%)`,
+          background: `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_DARK} 100%)`,
           px: 3, py: 2.5,
           display: 'flex', alignItems: 'center', gap: 1.5,
         }}>
@@ -418,6 +597,21 @@ function ClientsList() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={4000}
+        onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          severity={snackbar.severity}
+          onClose={() => setSnackbar((s) => ({ ...s, open: false }))}
+          sx={{ width: '100%' }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

@@ -1,90 +1,147 @@
-// ========== PARTIE 1 : IMPORTS ==========
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
   createUserWithEmailAndPassword,
 } from 'firebase/auth';
-import { ref, get, set } from 'firebase/database';
-import { auth, database } from '../services/firebase';
+import { auth } from '../services/firebase';
+import { fetchMe, syncUserProfile } from '../services/userService';
 import { Box, CircularProgress } from '@mui/material';
-// ========== PARTIE 2 : CRÉATION DU CONTEXTE ==========
+
 const AuthContext = createContext(null);
-// ========== PARTIE 3 : HOOK useAuth ==========
+
+function mapRole(apiRole) {
+  if (!apiRole) return 'user';
+  return String(apiRole).toLowerCase() === 'admin' ? 'admin' : 'user';
+}
+
 export function useAuth() {
-    const context = useContext(AuthContext);
-    if (!context) {
-      throw new Error('useAuth doit être utilisé à l\'intérieur de AuthProvider');
-    }
-    return context;
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth doit être utilisé à l'intérieur de AuthProvider");
   }
-  // ========== PARTIE 4 : AUTH PROVIDER ==========
+  return context;
+}
+
 export function AuthProvider({ children }) {
-    const [currentUser, setCurrentUser] = useState(null);
-    const [userRole, setUserRole] = useState(null);
-    const [loading, setLoading] = useState(true);
-  // ========== PARTIE 5 : LISTENER AUTH + RÉCUPÉRATION DU RÔLE ==========
+  const [currentUser, setCurrentUser] = useState(null);
+  const [userProfile, setUserProfile] = useState(null);
+  const [userRole, setUserRole] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const profileLoadedForRef = useRef(null);
+
+  const getIdToken = useCallback(async () => {
+    if (!auth.currentUser) return null;
+    return auth.currentUser.getIdToken();
+  }, []);
+
+  const loadProfile = useCallback(async (user) => {
+    const firebaseUser = user ?? auth.currentUser;
+    if (!firebaseUser) {
+      setUserProfile(null);
+      setUserRole(null);
+      profileLoadedForRef.current = null;
+      return null;
+    }
+    try {
+      await firebaseUser.getIdToken(true);
+      const profile = await fetchMe();
+      setUserProfile(profile);
+      setUserRole(mapRole(profile.role));
+      profileLoadedForRef.current = firebaseUser.uid;
+      return profile;
+    } catch (err) {
+      console.warn('Profil API non chargé:', err?.message);
+      setUserProfile(null);
+      setUserRole('user');
+      profileLoadedForRef.current = firebaseUser.uid;
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    window.__getFirebaseIdToken = getIdToken;
+    return () => {
+      delete window.__getFirebaseIdToken;
+    };
+  }, [getIdToken]);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
       if (user) {
-        try {
-          const roleRef = ref(database, `users/${user.uid}/role`);
-          const snapshot = await get(roleRef);
-          setUserRole(snapshot.exists() ? snapshot.val() : 'user');
-        } catch (err) {
-          setUserRole('user');
+        if (profileLoadedForRef.current !== user.uid) {
+          await loadProfile(user);
         }
       } else {
+        setUserProfile(null);
         setUserRole(null);
+        profileLoadedForRef.current = null;
       }
       setLoading(false);
     });
     return () => unsubscribe();
-  }, []);
-    // ========== PARTIE 6 : FONCTIONS D'AUTHENTIFICATION ==========
-    async function login(email, password) {
-        return signInWithEmailAndPassword(auth, email, password);
-      }
-    
-      async function logout() {
-        return signOut(auth);
-      }
-    
-      async function register(email, password, nom) {
-        const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-        const { uid } = userCredential.user;
+  }, [loadProfile]);
 
-        await set(ref(database, `users/${uid}`), {
-          role: 'user',
-          nom,
-          email,
-        });
+  async function login(email, password) {
+    setLoading(true);
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      setCurrentUser(cred.user);
+      await loadProfile(cred.user);
+      return cred;
+    } finally {
+      setLoading(false);
+    }
+  }
 
-        return userCredential;
-      }
-  // ========== PARTIE 7 : VALEUR DU CONTEXTE ==========
+  async function logout() {
+    setLoading(true);
+    try {
+      profileLoadedForRef.current = null;
+      setUserProfile(null);
+      setUserRole(null);
+      setCurrentUser(null);
+      await signOut(auth);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function register(email, password, nom) {
+    setLoading(true);
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      setCurrentUser(userCredential.user);
+      await userCredential.user.getIdToken();
+      await syncUserProfile({ nom });
+      await loadProfile(userCredential.user);
+      return userCredential;
+    } finally {
+      setLoading(false);
+    }
+  }
+
   const value = {
     currentUser,
+    userProfile,
     userRole,
     loading,
     login,
     logout,
     register,
+    getIdToken,
+    refreshProfile: () => loadProfile(currentUser),
   };
-    // ========== PARTIE 8 : RENDU ==========
-    if (loading) {
-        return (
-          <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
-            <CircularProgress />
-          </Box>
-        );
-      }
-    
-      return (
-        <AuthContext.Provider value={value}>
-          {children}
-        </AuthContext.Provider>
-      );
-    }
+
+  if (loading) {
+    return (
+      <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
