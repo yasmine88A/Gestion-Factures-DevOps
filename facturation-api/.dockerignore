@@ -1,0 +1,10 @@
+target/
+.git/
+.idea/
+.vscode/
+*.log
+.env
+.env.*
+**/firebase-service-account.json
+**/application-local.yml
+**/application-local.yaml
