@@ -122,7 +122,7 @@ function InvoiceDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { currentUser, userRole } = useAuth();
-  const { categories } = useArticles();
+  useArticles();
   const { notify } = useUI();
   const [facture, setFacture] = useState(null);
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -267,7 +267,7 @@ function InvoiceDetail() {
 
   const statutCfg = STATUT_CONFIG[facture.statut] ?? STATUT_CONFIG.EN_ATTENTE;
   const devise = facture.devise || 'MAD';
-  const fmt = (amount) => fmt(amount, devise);
+  const fmt = (amount) => formatCurrency(amount, devise);
 
   return (
     <Box>

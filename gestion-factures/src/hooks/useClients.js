@@ -3,7 +3,7 @@ import * as clientService from '../services/clientService';
 import { useAuth } from '../contexts/AuthContext';
 import { useCompany } from '../contexts/CompanyContext';
 
-export function useClients(userId = null) {
+export function useClients() {
   const { currentUser } = useAuth();
   const { activeCompanyId } = useCompany();
   const [clients, setClients] = useState([]);

@@ -4,6 +4,7 @@ import * as companyService from '../services/companyService';
 
 const CompanyContext = createContext(null);
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useCompany() {
   const ctx = useContext(CompanyContext);
   if (!ctx) {
