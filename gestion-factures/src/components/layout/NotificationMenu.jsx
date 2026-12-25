@@ -38,9 +38,12 @@ function NotificationMenu() {
   }, [currentUser]);
 
   useEffect(() => {
-    refresh();
+    const initial = setTimeout(refresh, 0);
     const t = setInterval(refresh, 60000);
-    return () => clearInterval(t);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(t);
+    };
   }, [refresh]);
 
   const open = Boolean(anchor);

@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -164,7 +164,9 @@ function InvoiceEdit() {
         return;
       }
       try {
-        const arts = values.articles.map(({ _rowId, ...a }) => {
+        const arts = values.articles.map((row) => {
+          const a = { ...row };
+          delete a._rowId;
           const q = Number(a.qte) || 0;
           const p = Number(a.prix_unitaire) || 0;
           const r = values.methode_calcul === 2 ? Math.min(100, Math.max(0, Number(a.remise) || 0)) : 0;
@@ -172,12 +174,7 @@ function InvoiceEdit() {
           return { ...a, total_ligne };
         });
 
-        const artsForCalc = arts.map((a) => ({
-          qte: a.qte,
-          prix_unitaire: a.prix_unitaire,
-          remise: a.remise,
-          categorie_id: a.categorie_id,
-        }));
+
 
         const dateCreation = values.date_creation instanceof Date
           ? values.date_creation.getTime()

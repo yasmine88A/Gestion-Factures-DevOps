@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { motion } from 'motion/react';
+import { motion as Motion } from 'motion/react';
 
 function createBeam(width, height) {
   const angle = -35 + Math.random() * 10;
@@ -148,7 +148,7 @@ function BeamsBackground({ children, intensity = 'strong' }) {
       />
 
       {/* Overlay animé avec Motion */}
-      <motion.div
+      <Motion.div
         style={{
           position: 'absolute',
           inset: 0,

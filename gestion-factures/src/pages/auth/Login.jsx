@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, Link as RouterLink, Navigate } from 'react-router-dom';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
@@ -53,7 +53,7 @@ function Login() {
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  if (currentUser) return <Navigate to="/dashboard" replace />;
+
 
   const formik = useFormik({
     initialValues: { email: '', password: '' },
@@ -77,6 +77,8 @@ function Login() {
       }
     },
   });
+
+  if (currentUser) return <Navigate to="/dashboard" replace />;
 
   return (
     <BeamsBackground intensity="strong">
