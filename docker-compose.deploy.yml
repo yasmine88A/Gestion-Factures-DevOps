@@ -1,0 +1,6 @@
+services:
+  api:
+    image: yasmine8888/gestion-factures-api:${IMAGE_TAG:-develop}
+
+  frontend:
+    image: yasmine8888/gestion-factures-frontend:${IMAGE_TAG:-develop}
