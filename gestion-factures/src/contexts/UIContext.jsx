@@ -51,6 +51,7 @@ export function UIProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useUI() {
   const ctx = useContext(UIContext);
   if (!ctx) throw new Error('useUI doit être utilisé à l’intérieur de UIProvider');

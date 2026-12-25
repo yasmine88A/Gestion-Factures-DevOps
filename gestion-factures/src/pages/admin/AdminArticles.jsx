@@ -1,4 +1,4 @@
-﻿import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -269,15 +269,17 @@ function AdminArticles() {
   const { activeCompany, activeCompanyId } = useCompany();
   const devise = activeCompany?.devise_defaut || 'MAD';
   const [filterCatId, setFilterCatId] = useState('');
+  const [previousCompanyId, setPreviousCompanyId] = useState(activeCompanyId);
   const [formOpen, setFormOpen] = useState(false);
   const [editingArticle, setEditingArticle] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [articleToDelete, setArticleToDelete] = useState(null);
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
 
-  useEffect(() => {
+  if (previousCompanyId !== activeCompanyId) {
+    setPreviousCompanyId(activeCompanyId);
     setFilterCatId('');
-  }, [activeCompanyId]);
+  }
 
   const getCategoryName = (categorieId) => {
     const cat = categories.find((c) => String(c.id) === String(categorieId));

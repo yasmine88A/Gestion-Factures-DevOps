@@ -1,4 +1,4 @@
-﻿import { useMemo } from 'react';
+import { useMemo } from 'react';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import {
@@ -50,7 +50,7 @@ function getValidationSchema(clients, editingClientId) {
       }),
     tel: Yup.string()
       .required('Le téléphone est requis')
-      .matches(/^[0-9\s\-\+\.]{6,20}$/, 'Format de téléphone invalide'),
+      .matches(/^[0-9\s\-+.]{6,20}$/, 'Format de téléphone invalide'),
     adresse: Yup.string().required("L'adresse est requise"),
   });
 }

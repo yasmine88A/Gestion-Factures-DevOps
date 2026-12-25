@@ -1,4 +1,4 @@
-﻿import { jsPDF } from 'jspdf';
+import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import { formatCurrency } from './calculations';
 import { format } from 'date-fns';
@@ -63,7 +63,7 @@ async function loadImageDataUrl(url) {
  */
 export async function generateInvoicePDF(facture, client, articles = [], options = {}) {
   const devise = facture.devise || 'MAD';
-  const fmt = (amount) => fmt(amount, devise);
+  const fmt = (amount) => formatCurrency(amount, devise);
   const emetteur = mapSettingsFromApi(options.settings);
   const signatureDataUrl = options.signatureDataUrl || facture.signature_data || null;
   let qrDataUrl = options.qrDataUrl;
