@@ -267,7 +267,7 @@ function InvoiceDetail() {
 
   const statutCfg = STATUT_CONFIG[facture.statut] ?? STATUT_CONFIG.EN_ATTENTE;
   const devise = facture.devise || 'MAD';
-  const fmt = (amount) => fmt(amount, devise);
+  const fmt = (amount) => formatCurrency(amount, devise);
 
   return (
     <Box>
