@@ -1,3 +1,205 @@
+# Gestion Factures - Projet DevOps EMSI
+
+## Equipe
+
+- Yasmine Anwar
+- Fadwa Zarii
+
+## Objectif du projet
+
+Mettre en place une demarche DevOps sur une application
+de gestion des factures existante.
+
+## Technologies
+
+| Technologie | Utilisation |
+|---|---|
+| React 19 | Frontend |
+| Spring Boot 3 / Java 17 | Backend |
+| MongoDB 7 | Base de donnees |
+| Firebase Authentication | Authentification |
+| Docker | Conteneurisation |
+| Docker Compose | Orchestration locale |
+| Nginx | Serveur frontend |
+| Git et GitHub | Gestion des versions |
+| GitHub Actions | CI/CD |
+| Docker Hub | Registre des images |
+| Trello | Gestion du projet |
+
+## Architecture DevOps
+
+```mermaid
+flowchart TD
+    A[Developpeurs] --> B[GitHub]
+    B --> C[GitHub Actions]
+    C --> D[Tests Backend]
+    C --> E[Lint et Build Frontend]
+    D --> F[Publication Docker Hub]
+    E --> F
+    F --> G[Deploiement local manuel]
+    G --> H[Docker Compose]
+    H --> I[React Nginx]
+    H --> J[Spring Boot]
+    J --> K[MongoDB]
+    J --> L[Firebase Auth]
+```
+
+## Strategie Git
+
+- main : version stable
+- develop : integration
+- feature/docker-backend
+- feature/docker-frontend
+- feature/docker-compose
+- feature/ci-cd
+- feature/documentation
+
+Les modifications sont integrees via des Pull Requests.
+
+## Pipeline CI/CD
+
+Le workflow `.github/workflows/ci.yml` automatise :
+
+1. Les tests Maven du backend.
+2. La compilation du backend.
+3. L'installation des dependances frontend.
+4. La verification ESLint.
+5. La compilation React.
+6. La construction des images Docker.
+7. La publication sur Docker Hub.
+
+La publication est reservee aux push sur develop et main,
+apres la reussite des verifications CI.
+
+## Docker Hub
+
+- [Backend](https://hub.docker.com/r/yasmine8888/gestion-factures-api)
+- [Frontend](https://hub.docker.com/r/yasmine8888/gestion-factures-frontend)
+
+Les images sont identifiees par le nom de la branche
+et le SHA du commit Git.
+
+## Configuration et demarrage
+
+Prerequis : Git, Docker Desktop et Docker Compose V2.
+
+```powershell
+git clone https://github.com/yasmine88A/Gestion-Factures-DevOps.git
+cd Gestion-Factures-DevOps
+Copy-Item .\gestion-factures\.env.example .\gestion-factures\.env
+```
+
+Configurer les variables Firebase web dans
+`gestion-factures/.env`.
+
+Activer Email/Password dans Firebase Authentication.
+
+Conserver la cle privee Firebase Admin hors du depot.
+
+```powershell
+$env:FIREBASE_KEY_PATH = "C:/chemin/vers/firebase-admin.json"
+```
+
+La configuration Firebase Admin doit correspondre au
+projet Firebase utilise par le frontend.
+
+### Construction locale
+
+```powershell
+docker compose --env-file .\gestion-factures\.env up -d --build
+```
+
+### Deploiement depuis Docker Hub
+
+```powershell
+$env:IMAGE_TAG = "develop"
+
+docker pull yasmine8888/gestion-factures-api:develop
+docker pull yasmine8888/gestion-factures-frontend:develop
+
+docker compose --env-file .\gestion-factures\.env -f docker-compose.yml -f docker-compose.deploy.yml up -d --no-build
+```
+
+Les images publiees utilisent la configuration Firebase web
+integree lors du build CI/CD.
+
+### Acces aux services
+
+| Service | Adresse |
+|---|---|
+| Frontend | http://localhost:5173 |
+| Backend | http://localhost:8080 |
+| Health check | http://localhost:8080/api/health |
+| MongoDB | mongo:27017 (reseau Docker interne) |
+
+### Verification
+
+```powershell
+docker compose --env-file .\gestion-factures\.env ps
+curl.exe -i http://localhost:8080/api/health
+curl.exe -I http://localhost:5173/login
+```
+
+### Arret
+
+```powershell
+docker compose --env-file .\gestion-factures\.env down
+```
+
+Ne pas utiliser `down -v` si les donnees doivent etre conservees.
+
+## Gestion de projet
+
+Le tableau Trello Gestion Factures - DevOps EMSI
+organise les taches dans quatre colonnes :
+
+- To Do
+- In Progress
+- Testing
+- Done
+
+Les cartes contiennent les descriptions, checklists,
+commentaires et preuves de validation.
+
+## Resultats verifies
+
+- 6 tests backend reussis.
+- ESLint : 0 erreur et 5 avertissements.
+- Build frontend reussi.
+- 3 conteneurs operationnels.
+- Publication automatique des images Docker.
+- Deploiement local sans reconstruction.
+- Authentification Firebase fonctionnelle.
+- Creation et consultation de clients et factures.
+- Persistance des donnees MongoDB.
+- Pipeline develop numero 16 : succes en 2 min 48 s.
+
+## Securite
+
+- Exclusion des fichiers sensibles avec .gitignore et .dockerignore.
+- Identifiants Docker Hub stockes dans GitHub Actions Secrets.
+- Cle privee Firebase montee via Docker Compose Secrets.
+- MongoDB non expose directement sur la machine hote.
+- Analyse initiale du depot avec Gitleaks.
+
+## Limites
+
+- Livraison automatique et deploiement local manuel.
+- Aucun deploiement automatique sur un serveur distant.
+- Affectation initiale des utilisateurs aux societes a configurer.
+- Avertissements ESLint et vulnerabilites npm restant a traiter.
+- MongoDB configure pour une demonstration locale.
+
+## Projet applicatif d'origine
+
+Depot source : https://github.com/mohcinekh1/Gestion-factures
+
+La documentation fonctionnelle originale est conservee ci-dessous.
+Les instructions DevOps ci-dessus remplacent les anciennes
+instructions de demarrage Docker.
+
+---
+
 # Gestion des factures — PFA V2
 
 Application web de **gestion de facturation** pour PME : création et suivi de factures, gestion des clients et du catalogue, validation administrative, tableaux de bord, export PDF/Excel, notifications et **multi-société / multi-devise**.
@@ -95,7 +297,7 @@ Le calcul est effectué côté **API** (`InvoiceCalculationService`) avec un ape
          ▼                                         ▼
 ┌─────────────────┐                     ┌──────────────────────┐
 │  Firebase Auth  │                     │  MongoDB             │
-│  (ID Token)     │                     │  localhost:27017     │
+│  (ID Token)     │                     │  mongo:27017     │
 └─────────────────┘                     └──────────────────────┘
 ```
 
@@ -113,7 +315,7 @@ Le calcul est effectué côté **API** (`InvoiceCalculationService`) avec un ape
 
 | Outil | Version |
 |-------|---------|
-| Node.js | 18+ |
+| Node.js | 22 |
 | Java | 17+ |
 | Maven | 3.9+ |
 | MongoDB | 7 (local ou Docker) |
@@ -123,66 +325,7 @@ Le calcul est effectué côté **API** (`InvoiceCalculationService`) avec un ape
 
 ## Installation
 
-### 1. Cloner le dépôt
-
-```bash
-git clone https://github.com/mohcinekh1/Gestion-factures.git
-cd Gestion-factures
-```
-
-### 2. Démarrer MongoDB
-
-```bash
-docker compose up mongo -d
-```
-
-MongoDB écoute sur `mongodb://localhost:27017/facturation`.
-
-### 3. Configurer Firebase
-
-**Console Firebase :**
-
-1. Créer un projet (ou utiliser un existant).
-2. Activer **Authentication → Email/Password**.
-3. Récupérer la config web (API Key, Auth Domain, Project ID…).
-4. Générer une **clé de compte de service** : Paramètres → Comptes de service → Générer une nouvelle clé privée.
-
-**Côté API :**
-
-```bash
-# Copier le JSON téléchargé vers :
-facturation-api/src/main/resources/firebase-service-account.json
-```
-
-> Ce fichier est ignoré par Git. Un modèle est disponible dans `firebase-service-account.json.example`.
-
-### 4. Démarrer l'API Spring Boot
-
-```bash
-cd facturation-api
-mvn spring-boot:run
-```
-
-Vérification : [http://localhost:8080/api/health](http://localhost:8080/api/health)
-
-Au premier démarrage, l'API :
-- **seed** des catégories, articles et paramètres de démo (`DataInitializer`) ;
-- **migre** les données vers le modèle multi-société (`CompanyMigrationRunner`) ;
-- crée une 2ᵉ société démo « Euro Services SARL » (devise EUR).
-
-### 5. Démarrer le frontend
-
-```bash
-cd gestion-factures
-cp .env.example .env
-# Renseigner les variables Firebase (voir section Configuration)
-npm install
-npm run dev
-```
-
-Application : [http://localhost:5173](http://localhost:5173)
-
-En développement, Vite proxyfie `/api` vers `http://localhost:8080` (utile pour le scan QR depuis un téléphone sur le réseau local).
+Voir la section [Configuration et demarrage](#configuration-et-demarrage) en haut du README.
 
 ---
 
@@ -208,7 +351,7 @@ VITE_FIREBASE_APP_ID=
 
 | Variable | Défaut | Description |
 |----------|--------|-------------|
-| `SPRING_DATA_MONGODB_URI` | `mongodb://localhost:27017/facturation` | URI MongoDB |
+| `SPRING_DATA_MONGODB_URI` | `mongodb://mongo:27017/facturation` | URI MongoDB |
 | `SERVER_PORT` | `8080` | Port HTTP |
 | `APP_CORS_ORIGINS` | `http://localhost:5173` | Origines CORS autorisées |
 | `FIREBASE_SERVICE_ACCOUNT` | `classpath:firebase-service-account.json` | Chemin du compte de service |
@@ -327,7 +470,7 @@ facturation/
 │   └── Dockerfile
 │
 ├── phases/                        # Guides de réalisation par phase
-├── docker-compose.yml             # MongoDB + API (optionnel)
+├── docker-compose.yml             # MongoDB + API + Frontend
 ├── PROJECT_CONTEXT.md             # Contexte technique détaillé
 └── README.md
 ```
@@ -360,20 +503,7 @@ Toutes les routes (sauf `/api/health`) requièrent un token Firebase valide.
 
 ## Docker
 
-```bash
-# MongoDB seul (recommandé en dev)
-docker compose up mongo -d
-
-# MongoDB + API containerisée
-docker compose up -d
-```
-
-| Service | Port | Image |
-|---------|------|-------|
-| `mongo` | 27017 | mongo:7 |
-| `api` | 8080 | Build local (`facturation-api/Dockerfile`) |
-
-> Pour l'API Docker, placer `firebase-service-account.json` dans `facturation-api/src/main/resources/` avant le build.
+Voir les sections [Construction locale](#construction-locale) et [Deploiement depuis Docker Hub](#deploiement-depuis-docker-hub).
 
 ---
 
