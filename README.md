@@ -200,6 +200,58 @@ instructions de demarrage Docker.
 
 ---
 
+## Infrastructure as Code — Terraform
+
+**Responsable : Fadwa Zarii yassmine anwar **
+
+### Objectif
+
+Automatiser le déploiement local de l'infrastructure Docker avec Terraform.
+
+### Ressources provisionnées
+
+- Trois images Docker : frontend, backend et MongoDB.
+- Trois conteneurs Docker.
+- Un réseau Docker dédié.
+- Un volume persistant MongoDB.
+- Intégration de Firebase avec une clé privée conservée hors du dépôt Git.
+
+### Déploiement
+
+Depuis le dossier `terraform`, créer le fichier `terraform.tfvars` à partir de `terraform.tfvars.example` s'il n'existe pas, puis configurer le chemin de la clé Firebase.
+
+Exécuter les commandes suivantes :
+
+```powershell
+terraform init
+terraform fmt
+terraform validate
+terraform plan
+terraform apply
+terraform output
+```
+
+### Résultats de validation
+
+- Initialisation et validation Terraform réussies.
+- Déploiement des huit ressources réussi.
+- MongoDB : Healthy.
+- Backend : UP.
+- Authentification Firebase fonctionnelle.
+- Création d'un client et d'une facture réussie.
+- Persistance des données après redémarrage des conteneurs.
+- Plan Terraform final : No changes.
+
+### Sécurité et limites
+
+Les fichiers sensibles et les fichiers d'état Terraform sont exclus du dépôt Git.
+
+La configuration actuelle est adaptée à Windows avec Docker Desktop et utilise les ports 8080 et 5173.
+
+Terraform et Docker Compose constituent deux modes de déploiement alternatifs qui ne doivent pas utiliser simultanément les mêmes ports.
+
+Documentation détaillée : [Guide Terraform](terraform/README.md).
+
 # Gestion des factures — PFA V2
 
 Application web de **gestion de facturation** pour PME : création et suivi de factures, gestion des clients et du catalogue, validation administrative, tableaux de bord, export PDF/Excel, notifications et **multi-société / multi-devise**.
