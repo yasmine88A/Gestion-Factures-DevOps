@@ -202,7 +202,7 @@ instructions de demarrage Docker.
 
 ## Infrastructure as Code — Terraform
 
-**Responsable : Fadwa Zarii yassmine anwar **
+**Responsable : Fadwa Zarii **
 
 ### Objectif
 
