@@ -1,0 +1,5 @@
+image_tag         = "main"
+backend_port      = 8080
+frontend_port     = 5173
+project_name      = "facturation-tf"
+firebase_key_path = "D:/secrets/firebase-service-account.json"
